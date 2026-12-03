@@ -1,0 +1,4 @@
+# Scaffold only. Add services after agreeing on the stack and Dockerfiles.
+# This file does not start the application yet.
+name: hakatonstariybog
+services: {}

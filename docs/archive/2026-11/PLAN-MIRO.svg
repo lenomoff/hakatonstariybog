@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1420" viewBox="0 0 1920 1420">
+<defs>
+  <pattern id="dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle cx="2" cy="2" r="1" fill="#dcdfe8"/></pattern>
+  <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8" fill="none" stroke="#77738e" stroke-width="1.5"/></marker>
+  <style>
+    text{font-family:Arial,sans-serif;fill:#242238} .title{font-size:48px;font-weight:700} .sub{font-size:23px;fill:#656277}
+    .heading{font-size:27px;font-weight:700} .body{font-size:23px} .small{font-size:20px;fill:#656277} .label{font-size:20px;font-weight:700}
+    .frame{fill:#fff;stroke:#d9d5e6;stroke-width:2} .line{fill:none;stroke:#77738e;stroke-width:2;marker-end:url(#arrow)}
+  </style>
+</defs>
+<rect width="1920" height="1420" fill="#fafbfe"/><rect width="1920" height="1420" fill="url(#dots)"/>
+<text x="64" y="80" class="title">AI-native PDLC тренер</text>
+<text x="66" y="122" class="sub">План проекта · 30 ноября — 19 декабря 2026</text>
+<rect x="1470" y="46" width="382" height="52" rx="12" fill="#fff0b6"/><text x="1492" y="79" class="label">План, а не выполненные работы</text>
+
+<rect x="64" y="162" width="1136" height="214" rx="20" class="frame"/>
+<text x="92" y="207" class="heading">Что создаём</text>
+<text x="92" y="250" class="body">Общее пространство студенческой команды из 5–7 человек.</text>
+<text x="92" y="285" class="body">ИИ помогает исследовать проблему, планировать и разбирать результаты.</text>
+<text x="92" y="320" class="body">Команда понимает, редактирует и подтверждает решения.</text>
+<text x="92" y="351" class="small">Гипотезу о трудностях начинающих команд проверяем на интервью.</text>
+
+<rect x="1224" y="162" width="628" height="214" rx="20" fill="#f0ecff" stroke="#d9d5e6" stroke-width="2"/>
+<text x="1252" y="207" class="heading">Принцип работы тренера</text>
+<text x="1252" y="250" class="body">Вопрос → объяснение → предложение</text>
+<text x="1252" y="286" class="body">→ правка и подтверждение человеком</text>
+<text x="1252" y="330" class="small">Гипотезы отделены от фактов.</text>
+<text x="1252" y="357" class="small">Результаты интервью не выдумываются.</text>
+
+<rect x="64" y="400" width="1788" height="330" rx="20" class="frame"/>
+<text x="92" y="446" class="heading">Полный путь пользователя</text>
+<rect x="92" y="477" width="258" height="84" rx="12" fill="#e4ddff"/>
+<text x="112" y="510" class="label">Идея и ИКР</text><text x="112" y="540" class="small">Проблема и аудитория</text>
+<path d="M358 519H388" class="line"/>
+<rect x="398" y="477" width="258" height="84" rx="12" fill="#dceeff"/>
+<text x="418" y="510" class="label">Исследование</text><text x="418" y="540" class="small">План → интервью → выводы</text>
+<path d="M664 519H694" class="line"/>
+<rect x="704" y="477" width="258" height="84" rx="12" fill="#dceeff"/>
+<text x="724" y="510" class="label">SMARTER и Canvas</text><text x="724" y="540" class="small">Цели и модель проекта</text>
+<path d="M970 519H1000" class="line"/>
+<rect x="1010" y="477" width="258" height="84" rx="12" fill="#dcf2e9"/>
+<text x="1030" y="510" class="label">User Story Map</text><text x="1030" y="540" class="small">Карта историй и бэклог</text>
+<path d="M1276 519H1306" class="line"/>
+<rect x="1316" y="477" width="230" height="84" rx="12" fill="#dcf2e9"/>
+<text x="1336" y="510" class="label">Спринт</text><text x="1336" y="540" class="small">Люди и ИИ-агенты</text>
+<path d="M1554 519H1584" class="line"/>
+<rect x="1594" y="477" width="230" height="84" rx="12" fill="#fff0c4"/>
+<text x="1614" y="510" class="label">Daily, Demo, Retro</text><text x="1614" y="540" class="small">Прогресс и улучшения</text>
+<path d="M1709 569V608H1139V570" class="line"/>
+<text x="1197" y="642" class="small">По результатам обновляем бэклог и план</text>
+<rect x="92" y="654" width="1732" height="48" rx="10" fill="#f5f3fb"/>
+<text x="110" y="685" class="small">Общий проект и доступ к данным · материалы с источниками · ручное редактирование · возврат к любому этапу</text>
+
+<rect x="64" y="754" width="878" height="368" rx="20" class="frame"/>
+<text x="92" y="800" class="heading">Первое демо · 5 декабря</text>
+<text x="92" y="846" class="body">Создать проект → описать идею</text>
+<text x="92" y="885" class="body">→ проработать ИКР, проблему и аудиторию</text>
+<text x="92" y="924" class="body">→ отредактировать план исследования</text>
+<text x="92" y="963" class="body">→ сохранить и открыть повторно</text>
+<rect x="92" y="990" width="822" height="52" rx="10" fill="#f0ecff"/>
+<text x="111" y="1023" class="label">Реальный API · локальный запуск · резервное видео</text>
+<text x="92" y="1082" class="small">До демо: проверить сценарий с пользователями</text>
+
+<rect x="966" y="754" width="886" height="368" rx="20" class="frame"/>
+<text x="994" y="800" class="heading">Этапы работы</text>
+<text x="994" y="845" class="label">До 30 ноября</text><text x="1210" y="845" class="body">План, сценарий, макеты, бэклог</text>
+<text x="994" y="887" class="label">1–5 декабря</text><text x="1210" y="887" class="body">Первый рабочий сценарий</text>
+<text x="994" y="929" class="label">6–9 декабря</text><text x="1210" y="929" class="body">Исследования, цели, Canvas</text>
+<text x="994" y="971" class="label">10–14 декабря</text><text x="1210" y="971" class="body">Карта, бэклог, спринты, встречи</text>
+<text x="994" y="1013" class="label">15–18 декабря</text><text x="1210" y="1013" class="body">Тесты, исправления, GitHub, защита</text>
+<rect x="994" y="1040" width="830" height="54" rx="10" fill="#dcf2e9"/>
+<text x="1012" y="1075" class="label">19 декабря — финальный MVP: весь объём кейса</text>
+
+<rect x="64" y="1146" width="1788" height="192" rx="20" class="frame"/>
+<text x="92" y="1191" class="heading">Все критерии жюри · 100 баллов</text>
+<text x="92" y="1239" class="body">Аудитория — 10</text><text x="500" y="1239" class="body">Аналоги и УТП — 10</text><text x="950" y="1239" class="body">Архитектура и ИИ — 10</text><text x="1420" y="1239" class="body">Тестирование — 10</text>
+<text x="92" y="1290" class="label">Работающее решение — 30</text><text x="500" y="1290" class="body">Роли и вклад — 10</text><text x="950" y="1290" class="body">Бэклог и репозиторий — 10</text><text x="1420" y="1290" class="body">Выступление — 10</text>
+<text x="66" y="1381" class="small">Уточняем у куратора трактовку агентного исполнения. Остальные части планируем и готовим параллельно.</text>
+</svg>
