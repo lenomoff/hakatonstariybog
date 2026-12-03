@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>point. — UI Screens</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    body { background: var(--bg); min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 40px 20px; }
+    .index-wrap { max-width: 720px; width: 100%; }
+    .index-wrap h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+    .index-wrap .sub { color: var(--text-secondary); margin-bottom: 32px; font-size: 15px; }
+    .screen-list { display: flex; flex-direction: column; gap: 12px; }
+    .screen-link {
+      display: flex; align-items: center; gap: 16px;
+      background: white; border: 1px solid var(--border); border-radius: 14px;
+      padding: 18px 22px; transition: all 0.2s;
+    }
+    .screen-link:hover { border-color: var(--purple); box-shadow: var(--shadow); transform: translateY(-1px); }
+    .screen-num {
+      width: 40px; height: 40px; border-radius: 10px;
+      background: var(--purple-soft); color: var(--purple);
+      display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 16px; flex-shrink: 0;
+    }
+    .screen-info h3 { font-size: 15px; font-weight: 600; margin-bottom: 2px; }
+    .screen-info p { font-size: 13px; color: var(--text-secondary); }
+    .screen-arrow { margin-left: auto; color: var(--text-muted); font-size: 18px; }
+    .note {
+      margin-top: 28px; padding: 16px 18px; background: var(--orange-soft);
+      border-radius: 12px; font-size: 13px; color: #92400E; line-height: 1.5;
+    }
+  </style>
+</head>
+<body>
+  <div class="index-wrap">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:24px;">
+      <div class="logo-icon" style="width:36px;height:36px;font-size:16px;">◆</div>
+      <span style="font-weight:700;font-size:20px;">point.</span>
+    </div>
+    <h1>Экраны UI</h1>
+    <p class="sub">AI-native PDLC тренер · 4 основных экрана + состояния загрузки и ошибки ИИ</p>
+
+    <div class="screen-list">
+      <a class="screen-link" href="create-project.html">
+        <div class="screen-num">1</div>
+        <div class="screen-info">
+          <h3>Создание проекта</h3>
+          <p>Ввод названия и идеи в свободной форме</p>
+        </div>
+        <span class="screen-arrow">→</span>
+      </a>
+      <a class="screen-link" href="describe-idea.html">
+        <div class="screen-num">2</div>
+        <div class="screen-info">
+          <h3>Описание идеи · ИКР</h3>
+          <p>Диалог с тренером: вопросы → переформулировка → подтверждение</p>
+        </div>
+        <span class="screen-arrow">→</span>
+      </a>
+      <a class="screen-link" href="workspace.html">
+        <div class="screen-num">3</div>
+        <div class="screen-info">
+          <h3>Рабочая область + чат наставника</h3>
+          <p>Обзор проекта, путь, CTA, правая панель тренера</p>
+        </div>
+        <span class="screen-arrow">→</span>
+      </a>
+      <a class="screen-link" href="research-plan.html">
+        <div class="screen-num">4</div>
+        <div class="screen-info">
+          <h3>Редактирование плана исследования</h3>
+          <p>Гипотезы, критерии, вопросы интервью — принять / править / добавить</p>
+        </div>
+        <span class="screen-arrow">→</span>
+      </a>
+    </div>
+
+    <div class="note">
+      <strong>Состояния ИИ:</strong> на экранах 2–4 при отправке сообщения появляется оверлей «Тренер думает…».
+      На экране плана исследования кнопка «Пересобрать» с ~35% вероятностью показывает ошибку ИИ (баннер сверху).
+      В консоли workspace можно вызвать <code>demoError()</code> для ошибки в чате.
+      <br><br>
+      Навигация слева сворачивается; на планшете/телефоне — бургер. Чат справа на узких экранах уходит в бургер.
+    </div>
+  </div>
+</body>
+</html>
