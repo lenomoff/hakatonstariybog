@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#6b55d9">
+  <title>PDLC — рабочее пространство проекта</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a class="skip-link" href="#workspace">К содержимому</a>
+  <aside class="sidebar" aria-label="Навигация проекта">
+    <a class="brand" href="#overview" aria-label="PDLC, обзор проекта"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>поинт<span>.</span></a>
+    <div class="project-picker"><label for="project-select">Ваши проекты</label><select id="project-select"><option value="">Новый проект</option></select></div>
+    <nav id="navigation" aria-label="Разделы">
+      <button data-view="overview" class="nav-item active">Обзор проекта</button>
+      <p class="nav-label">Исследование</p>
+      <button data-view="idea" class="nav-item">Идея и ИКР</button>
+      <button data-view="problem" class="nav-item">Проблема и аудитория</button>
+      <button data-view="research" class="nav-item">План исследования</button>
+      <p class="nav-label">Следующие этапы</p>
+      <p class="future-stages">Интервью и выводы<br>Цели SMARTER и Canvas<br>Карта историй и бэклог<br>Спринты, Demo и Retro</p>
+      <p class="small-note">Эти этапы появятся в следующих версиях.</p>
+    </nav>
+    <div class="sidebar-footer"><strong>Первый шаг к продукту</strong><p>Думайте вместе.<br>Решения принимайте сами.</p></div>
+  </aside>
+  <div class="main-column">
+    <header class="topbar"><div><span id="breadcrumb">Проект / Обзор</span><span class="local-disclosure">Локальный прототип · данные в браузере</span></div><div class="topbar-actions"><span id="save-state" role="status" aria-live="polite">Проект ещё не создан</span><button id="new-project" class="button secondary">Новый проект</button><button id="mentor-toggle" class="mentor-toggle" aria-expanded="false" aria-controls="mentor-panel">Тренер не подключён</button></div></header>
+    <div id="global-error" class="error-banner" role="alert" hidden></div>
+    <main id="workspace" tabindex="-1"></main>
+  </div>
+  <aside class="mentor-panel" id="mentor-panel" aria-labelledby="mentor-title">
+    <div class="mentor-header"><span class="mentor-symbol" aria-hidden="true"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5h14v11H10l-5 4V5Z"/><path d="M9 9h6m-6 3h4"/></svg></span><div><h2 id="mentor-title">Тренер проекта</h2><p id="mentor-connection">Не подключён</p></div></div>
+    <div class="mentor-body" id="mentor-body">
+      <div class="mentor-empty"><h3>Сначала ваша мысль.<br>Потом — вопросы тренера.</h3><p>Наставник поможет разобраться в методе и заметить пробелы. Формулировки и решения остаются за вами.</p></div>
+      <p id="mentor-notice" class="connection-note">Наставник пока не подключён. Можно самостоятельно заполнять проект и план исследования.</p>
+      <div id="messages" aria-live="polite" aria-label="Диалог с наставником"></div>
+    </div>
+    <form id="mentor-form" class="mentor-form"><label for="mentor-input">Вопрос наставнику</label><textarea id="mentor-input" rows="3" maxlength="4000" placeholder="Что вам хотелось бы понять?" disabled></textarea><button class="button primary" id="mentor-send" disabled>Отправить</button><p class="small-note">Наставник объясняет и направляет. Работу выполняете вы.</p></form>
+  </aside>
+  <script type="module" src="bootstrap.mjs"></script>
+</body>
+</html>

@@ -23,3 +23,6 @@ Thumbs.db
 *.pem
 *.key
 research-private/
+.playwright-cli/
+output/playwright/
+.impeccable/review/
