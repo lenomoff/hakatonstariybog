@@ -1,117 +1,13 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="ru">
 <head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Создание проекта — point.</title>
-  <link rel="preconnect" href="https://fonts.googleapis.com" />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;450;500;550;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="styles.css" />
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f6f5f2">
+  <title>Новый проект — point.</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css?v=20261204">
+  <script type="module" src="screens.mjs"></script>
 </head>
-<body>
-  <div class="app">
-    <!-- Sidebar (minimal on create) -->
-    <aside class="sidebar" id="sidebar">
-      <div class="sidebar-header">
-        <a href="create-project.html" class="logo">
-          <div class="logo-icon">◆</div>
-          <span class="logo-text">point.</span>
-        </a>
-      </div>
-      <div class="nav" style="padding-top: 8px;">
-        <div class="nav-section">
-          <div class="nav-section-title">Начало</div>
-          <a href="create-project.html" class="nav-item active">
-            <span class="nav-icon">＋</span>
-            <span>Новый проект</span>
-          </a>
-        </div>
-      </div>
-      <div class="sidebar-footer">
-        <div class="user-card">
-          <div class="avatar">АС</div>
-          <div class="user-info">
-            <div class="name">Анна Смирнова</div>
-            <div class="role">Администратор</div>
-          </div>
-        </div>
-      </div>
-    </aside>
-
-    <div class="main">
-      <header class="topbar">
-        <div class="flex items-center gap-2">
-          <button class="burger-btn nav-toggle" onclick="toggleSidebar()" aria-label="Меню">☰</button>
-          <nav class="breadcrumb">
-            <a href="#">Проекты</a>
-            <span class="breadcrumb-sep">›</span>
-            <span class="current">Новый проект</span>
-          </nav>
-        </div>
-        <div class="topbar-actions">
-          <div class="avatar" style="width:32px;height:32px;font-size:11px;">АС</div>
-        </div>
-      </header>
-
-      <div class="content-wrap">
-        <main class="content">
-          <div class="create-hero">
-            <div class="icon">✦</div>
-            <h1>Создать проект</h1>
-            <p>Хорошие проекты начинаются с правильных вопросов.<br>Опишите идею — тренер поможет её проработать.</p>
-          </div>
-
-          <div class="form-card" style="margin: 0 auto;">
-            <div class="form-group">
-              <label class="form-label" for="project-name">Название проекта</label>
-              <p class="form-hint">Можно изменить позже. Пока достаточно рабочего названия.</p>
-              <input class="form-input" id="project-name" type="text" placeholder="Например: Близко" value="" />
-            </div>
-
-            <div class="form-group">
-              <label class="form-label" for="project-idea">Идея в свободной форме</label>
-              <p class="form-hint">Расскажите, что хотите создать. Не ищите идеальную формулировку — начните с того, что уже знаете.</p>
-              <textarea class="form-textarea" id="project-idea" placeholder="Например: Хочу сделать сервис, который помогает соседям обмениваться вещами и инструментами, чтобы не покупать то, что нужно раз в год..."></textarea>
-            </div>
-
-            <div class="form-actions">
-              <button class="btn btn-purple" onclick="createProject()">
-                Создать и перейти к проработке
-                <span>→</span>
-              </button>
-              <button class="btn btn-ghost" onclick="location.href='workspace.html'">Отмена</button>
-            </div>
-          </div>
-        </main>
-      </div>
-    </div>
-  </div>
-
-  <div class="overlay" id="overlay" onclick="closePanels()"></div>
-
-  <script>
-    function toggleSidebar() {
-      document.getElementById('sidebar').classList.toggle('open');
-      document.getElementById('overlay').style.display =
-        document.getElementById('sidebar').classList.contains('open') ? 'block' : 'none';
-    }
-    function closePanels() {
-      document.getElementById('sidebar').classList.remove('open');
-      document.getElementById('overlay').style.display = 'none';
-    }
-    function createProject() {
-      const name = document.getElementById('project-name').value.trim() || 'Без названия';
-      const idea = document.getElementById('project-idea').value.trim();
-      if (!idea) {
-        document.getElementById('project-idea').focus();
-        document.getElementById('project-idea').style.borderColor = 'var(--red)';
-        return;
-      }
-      // Simulate save & navigate
-      sessionStorage.setItem('projectName', name);
-      sessionStorage.setItem('projectIdea', idea);
-      location.href = 'describe-idea.html';
-    }
-  </script>
-</body>
+<body><noscript>Для редактирования проекта включите JavaScript.</noscript></body>
 </html>
