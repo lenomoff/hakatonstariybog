@@ -15,8 +15,9 @@ const icons = {
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
 const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research']];
-const page = location.pathname.split('/').pop() || 'index.html';
-const title = page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
+let page = location.pathname.split('/').pop() || 'index.html';
+const pageTitle = () => page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
+const title=pageTitle();
 const key = 'point.project.v1';
 let project = structuredClone(sample);
 let storageError = '';
@@ -77,28 +78,36 @@ function create() {
   e.preventDefault(); const f=new FormData(e.target); const name=f.get('name').trim(),idea=f.get('idea').trim();
   if(!name||!idea){status('Введите название и идею проекта.',true);return;}
   if(!project.demo&&!confirm('Заменить текущий проект в этой вкладке? Сначала скопируйте данные, которые хотите оставить.'))return;
-  if(save({name,idea,demo:false,answers:['','',''],hypotheses:[],questions:[],audience:''}))location.href='describe-idea.html';
+  if(save({name,idea,demo:false,answers:['','',''],hypotheses:[],questions:[],audience:''}))navigate('describe-idea.html');
  });
 }
 
 const prompts=[['Ваша идея','Что вы хотите создать?','Опишите продукт в одном-двух предложениях.'],['Проблема и люди','Для кого это и что сейчас не получается?','Вспомните конкретную ситуацию. Предположения пока можно не доказывать.'],['Идеальный результат','Что изменится для человека, если проблема исчезнет?','Опишите результат для пользователя, а не набор функций.']];
 let step=0;
+let questionResize;
 function idea() {
  $('#content').innerHTML=heading('Разобраться с идеей','Три вопроса, чтобы отделить решение от проблемы.')+`
  <div class="idea-context"><span>Текущая формулировка</span><p>${esc(project.idea)}</p></div>
  <nav class="question-tabs" aria-label="Вопросы ИКР">${prompts.map((p,i)=>`<button data-step="${i}" type="button" ${i===step?'aria-current="step"':''}><span>${i+1}</span>${p[0]}</button>`).join('')}</nav>
  <form id="answer-form" class="answer-editor"><div class="section-title"><span class="quiet">Вопрос ${step+1} из 3</span><span class="quiet">Самостоятельная проработка</span></div><h2>${prompts[step][1]}</h2><p class="question-help">${prompts[step][2]}</p><label class="sr-only" for="answer">Ваш ответ</label><textarea id="answer" rows="6" required maxlength="6000" placeholder="Запишите мысли команды…">${esc(project.answers[step]|| (step===0?project.idea:''))}</textarea><div id="confirmation" hidden><h3>Проверьте формулировку</h3><p id="answer-summary"></p><p class="field-help">Это ваш текст. Тренер его не переписывал.</p></div><div class="form-footer"><button class="button primary" id="answer-submit">Проверить формулировку ${icon('arrow')}</button><button class="button secondary" type="button" id="answer-edit" hidden>Исправить</button><a href="research-plan.html" class="text-link">К исследованию</a></div></form>
  <p class="storage-note">Ответы сохраняются после подтверждения. Эти вопросы заданы заранее; диалог с ИИ ещё не подключён.</p>`;
- document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{if(dirty&&!confirm('Перейти без сохранения ответа?'))return;dirty=false;step=+b.dataset.step;idea();$('#answer').focus();});
+ document.querySelectorAll('[data-step]').forEach(b=>b.onclick=()=>{if(dirty&&!confirm('Перейти без сохранения ответа?'))return;dirty=false;const next=+b.dataset.step;const update=()=>{step=next;idea();$('#answer').focus({preventScroll:true});};if(document.startViewTransition&&!matchMedia('(prefers-reduced-motion: reduce)').matches)document.startViewTransition(update);else update();});
  let checking=false;
  $('#answer-edit').onclick=()=>{checking=false;$('#confirmation').hidden=true;$('#answer').hidden=false;$('#answer-edit').hidden=true;$('#answer-submit').innerHTML=`Проверить формулировку ${icon('arrow')}`;fitFields();$('#answer').focus();};
  $('#answer-form').onsubmit=e=>{
   e.preventDefault();const value=$('#answer').value.trim();if(!value){status('Запишите ответ перед подтверждением.',true);$('#answer').focus();return;}
   if(!checking){checking=true;$('#answer-summary').textContent=value;$('#confirmation').hidden=false;$('#answer').hidden=true;$('#answer-edit').hidden=false;$('#answer-submit').innerHTML=`Подтвердить и сохранить ${icon('check')}`;$('#answer-submit').focus();return;}
   const next=structuredClone(project);next.answers[step]=value;if(step===0)next.idea=value;
-  if(save(next)){if(step<2){step++;idea();$('#answer').focus();}else location.href='research-plan.html';}
+  if(save(next)){if(step<2){step++;idea();$('#answer').focus();}else navigate('research-plan.html');}
  };
  fitFields();
+ const tabs=$('.question-tabs');
+ const active=tabs.querySelector('[aria-current]');
+ const lens=document.createElement('span');lens.className='question-selection';lens.setAttribute('aria-hidden','true');tabs.prepend(lens);
+ const positionLens=()=>{lens.style.left=active.offsetLeft+'px';lens.style.top=active.offsetTop+'px';lens.style.width=active.offsetWidth+'px';lens.style.height=active.offsetHeight+'px';};
+ positionLens();
+ // The old observer is disconnected when this editor is replaced.
+ questionResize?.disconnect();questionResize=new ResizeObserver(positionLens);questionResize.observe(tabs);
 }
 
 function hyp(h,i){return `<fieldset class="hypothesis"><legend>Гипотеза ${i+1}</legend><label for="hyp-${i}">Что проверяем</label><textarea id="hyp-${i}" data-hyp="text" rows="3" required maxlength="6000">${esc(h.text)}</textarea><div class="criteria"><div><label for="confirm-${i}">Что подтвердит</label><textarea id="confirm-${i}" data-hyp="confirm" rows="3" maxlength="6000" placeholder="Какое наблюдение будет аргументом за?">${esc(h.confirm)}</textarea></div><div><label for="reject-${i}">Что опровергнет</label><textarea id="reject-${i}" data-hyp="reject" rows="3" maxlength="6000" placeholder="Какое наблюдение изменит ваше решение?">${esc(h.reject)}</textarea></div></div><button type="button" class="text-link remove" data-remove="hypothesis">Удалить гипотезу ${icon('close')}</button></fieldset>`;}
@@ -116,10 +125,48 @@ function research() {
  $('#research-form').onsubmit=e=>{e.preventDefault();const next=structuredClone(project);next.hypotheses=[...document.querySelectorAll('.hypothesis')].map(f=>Object.fromEntries([...f.querySelectorAll('[data-hyp]')].map(t=>[t.dataset.hyp,t.value.trim()])));next.questions=[...document.querySelectorAll('.question-row textarea')].map(t=>t.value.trim());if(next.hypotheses.some(h=>!h.text)||next.questions.some(q=>!q)){status('Заполните пустые гипотезы и вопросы или удалите их.',true);return;}next.audience=$('#audience').value.trim();save(next);};
 }
 
-if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
-fitFields();
+function renderPage() {
+ questionResize?.disconnect();
+ if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
+ fitFields();
+ document.title=pageTitle()+' — point.';
+ $('.topbar nav>a').textContent=project.name;
+ $('.topbar nav>span').textContent=pageTitle();
+ $('.project-monogram').textContent=project.name.slice(0,1);
+ $('.project-switch strong').textContent=project.name;
+ $('.project-switch small').textContent=project.demo?'Учебный пример':'Локальный проект';
+ document.querySelectorAll('.navigation a').forEach(a=>{if(a.getAttribute('href')===(page==='index.html'?'workspace.html':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ $('.mentor-prompt p').textContent=page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?';
+ document.dispatchEvent(new Event('point:routechange'));
+}
+// INTEGRATION: workspace-navigation — persistent shell, History API, no document reload.
+let historyIndex=history.state?.pointIndex??0;
+history.replaceState({...history.state,pointIndex:historyIndex},'',location.href);
+let restoringHistory=false;
+function navigate(file,{push=true}={}) {
+ if(dirty&&!confirm('Есть несохранённый текст. Перейти без сохранения?'))return false;
+ dirty=false;page=file;status('');
+ if(push)history.pushState({pointIndex:++historyIndex},'',file);
+ renderPage();$('#content').focus({preventScroll:true});window.scrollTo(0,0);
+ return true;
+}
+renderPage();
 if(storageError)status(storageError,true);
 document.addEventListener('input',e=>{if(e.target.closest('main')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
 window.addEventListener('resize',fitFields);
-document.addEventListener('click',e=>{if(!e.target.closest('a[href]')||!dirty)return;if(!confirm('Есть несохранённый текст. Перейти без сохранения?'))e.preventDefault();else dirty=false;});
+document.addEventListener('click',e=>{
+ const a=e.target.closest('a[href]');
+ if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||a.target||a.hasAttribute('download'))return;
+ const url=new URL(a.href);const file=url.pathname.split('/').pop()||'index.html';
+ if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html'].includes(file))return;
+ e.preventDefault();if(file!==page)navigate(file);
+});
+window.addEventListener('popstate',e=>{
+ if(restoringHistory){restoringHistory=false;return;}
+ const target=e.state?.pointIndex??0;
+ if(!navigate(location.pathname.split('/').pop()||'index.html',{push:false})){
+  restoringHistory=true;history.go(historyIndex-target);return;
+ }
+ historyIndex=target;
+});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});

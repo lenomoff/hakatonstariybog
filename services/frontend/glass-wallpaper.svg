@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1440" viewBox="0 0 1920 1440" preserveAspectRatio="none" fill="none">
+ <defs>
+  <linearGradient id="sky" x1="160" y1="0" x2="1600" y2="1400" gradientUnits="userSpaceOnUse"><stop stop-color="#f3e8d9"/><stop offset=".36" stop-color="#e1eef4"/><stop offset="1" stop-color="#9bc8e3"/></linearGradient>
+  <linearGradient id="fold" x1="1600" y1="200" x2="920" y2="1400" gradientUnits="userSpaceOnUse"><stop stop-color="#e8f7ff"/><stop offset=".42" stop-color="#a4d5ef"/><stop offset=".72" stop-color="#5e9dcb"/><stop offset="1" stop-color="#c6e7f2"/></linearGradient>
+  <linearGradient id="edge" x1="1800" y1="400" x2="740" y2="1400" gradientUnits="userSpaceOnUse"><stop stop-color="#fff" stop-opacity=".8"/><stop offset=".55" stop-color="#d4efff" stop-opacity=".3"/><stop offset="1" stop-color="#8bc0e0" stop-opacity=".1"/></linearGradient>
+  <linearGradient id="sweep" x1="450" y1="1440" x2="250" y2="720" gradientUnits="userSpaceOnUse"><stop stop-color="#b9dfec"/><stop offset="1" stop-color="#f4f8f6" stop-opacity=".1"/></linearGradient>
+ </defs>
+ <path fill="url(#sky)" d="M0 0h1920v1440H0z"/>
+ <path d="M1920 160C1560 150 1360 540 1370 820c10 260-230 490-690 620h1240Z" fill="url(#fold)"/>
+ <path d="M1920 190c-340 20-515 377-520 635-4 262-256 496-687 615" stroke="url(#edge)" stroke-width="10"/>
+ <path d="M1920 550c-160 45-266 210-345 384-110 242-290 405-505 506h850Z" fill="#d3edf5" fill-opacity=".48"/>
+ <path d="M0 920c380-110 680 340 1220 520H0Z" fill="url(#sweep)"/>
+</svg>
