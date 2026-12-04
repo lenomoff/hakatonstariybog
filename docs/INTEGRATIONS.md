@@ -4,13 +4,14 @@
 
 ## Функциональные части
 
-Есть отдельный вариант frontend в ветке `feat/project-workspace`. Backend ещё не подключён. Архивный SQL-эксперимент не является подключённой частью приложения.
+Есть отдельный вариант frontend в ветке `feat/project-workspace`. Добавлен минимальный backend `mentor-llm`. Архивный SQL-эксперимент не является подключённой частью приложения.
 
 Для каждой реализованной части добавьте строку с колонками:
 
 | ID | Назначение | Якорь INTEGRATION.md | Точка входа | Зависит от | Статус |
 | --- | --- | --- | --- | --- | --- |
-| project-design-screens | Обзор, создание проекта, ручная проработка идеи и план исследования | [INTEGRATION.md](../services/frontend/INTEGRATION.md) | services/frontend/index.html → screens.mjs | sessionStorage, статический HTTP-сервер; без npm | Подготовлено к подключению; локальный путь проверен, backend/LLM отсутствуют |
+| project-design-screens | Обзор, создание проекта, ручная проработка идеи и план исследования | [INTEGRATION.md](../services/frontend/INTEGRATION.md) | services/frontend/index.html → screens.mjs | sessionStorage, статический HTTP-сервер; без npm | Подготовлено к подключению; локальный путь проверен; ручное редактирование и `.mentor-body` сохранены; `.mentor-body` может использовать `mentor-llm` |
+| mentor-llm | Диалог наставника (DeepSeek): вопросы, объяснения, обратная связь; не создаёт артефакты и не меняет данные проекта | [INTEGRATION.md](../services/backend/INTEGRATION.md) | services/backend/server.mjs → POST /api/mentor; `mentor-api.mjs` → askMentor; `.mentor-body` | Node.js 24 + node:http; LLM_API_KEY/LLM_MODEL/LLM_API_BASE_URL (серверные); LLM_MOCK; CORS; fetch | Подготовлено к подключению; мок-провайдер (LLM_MOCK=1); **живой вызов DeepSeek не проверен**; тесты `node --test` нужно прогнать локально (Node 24) |
 
 ID должен совпадать с `INTEGRATION: <id>` у публичной точки входа в коде. Путь якоря оформляется относительной ссылкой на существующий файл. Точка входа включает путь и имя экспорта, маршрута или команды, а не только название папки.
 

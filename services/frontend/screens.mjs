@@ -1,4 +1,5 @@
 import { sample } from './sample-project.mjs';
+import { askMentor } from './mentor-api.mjs';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -56,11 +57,42 @@ document.body.innerHTML=`
    <header class="topbar"><nav aria-label="Хлебные крошки"><a href="workspace.html">${esc(project.name)}</a>${icon('chevron')}<span>${title}</span></nav><span class="local-label">Данные в этой вкладке</span></header>
    <div class="work-area">
     <main id="content" tabindex="-1"></main>
-    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">ИИ пока не подключён</span><h2>Сначала понять,<br>потом создавать.</h2><p>Здесь тренер будет задавать вопросы и давать обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div></div></details></aside>
+    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">ИИ пока не подключён</span><h2>Сначала понять,<br>потом создавать.</h2><p>Здесь тренер будет задавать вопросы и давать обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div><div class="mentor-dialog" id="mentor-dialog"><label class="sr-only" for="mentor-input">Ваш вопрос наставнику</label><textarea id="mentor-input" rows="2" maxlength="6000" placeholder="Спросите наставника… Ответ не меняет ваши материалы."></textarea><div class="mentor-dialog-actions"><button type="button" class="button secondary compact" id="mentor-send">Спросить наставника</button></div><div id="mentor-status" class="save-status" role="status" aria-live="polite"></div><div id="mentor-reply" class="mentor-reply" hidden></div><p class="mentor-note">Наставник через ваш сервер (LLM-провайдер). Задаёт вопросы, объясняет методы, даёт обратную связь. Не создаёт готовые артефакты и не меняет поля проекта. При ошибке API ваш текст и данные проекта не теряются. Режим (mock/живой) указывается в ответе; живая интеграция с DeepSeek проверяется отдельно.</p></div></div></details></aside>
    </div>
    <div id="save-status" class="save-status" role="status" aria-live="polite"></div>
   </div>
  </div>`;
+
+// Wire mentor dialog inside .mentor-body. Sends project DATA; never mutates project; on error keeps user text + project.
+function projectForMentor() { return structuredClone(project); }
+function setMentorStatus(text,error=false){ const el=$('#mentor-status'); if(!el)return; el.textContent=text; el.classList.toggle('error',error); }
+function addList(parent,title,items){
+ if(!Array.isArray(items)||!items.length)return;
+ const wrap=document.createElement('div');const h=document.createElement('strong');h.textContent=title;wrap.appendChild(h);
+ const ul=document.createElement('ul');for(const item of items){const li=document.createElement('li');li.textContent=String(item);ul.appendChild(li);}wrap.appendChild(ul);parent.appendChild(wrap);
+}
+function renderMentorReply(data){
+ const el=$('#mentor-reply');if(!el)return;el.hidden=false;el.textContent='';
+ const mode=document.createElement('span');mode.className='mentor-mode';mode.textContent=`Режим: ${data.mode||'?'} · ${data.provider||'?'}`;el.appendChild(mode);
+ const msg=document.createElement('p');msg.textContent=data.message||'';el.appendChild(msg);
+ addList(el,'Вопросы',data.questions);addList(el,'Замечания',data.feedback);addList(el,'Ограничения',data.limits);
+ if(data.suggestedNextStep){const n=document.createElement('p');n.className='mentor-note';n.textContent='Предлагаемый следующий шаг (для вас, не выполняется): '+data.suggestedNextStep;el.appendChild(n);}
+}
+function wireMentorDialog(){
+ const send=$('#mentor-send');const input=$('#mentor-input');if(!send||!input)return;
+ send.addEventListener('click',async()=>{
+  const value=input.value.trim();
+  if(!value){setMentorStatus('Напишите вопрос наставнику.',true);input.focus();return;}
+  const stage=page==='research-plan.html'?'research':(page==='create-project.html'?'other':'idea');
+  const payload={stage,message:value,question:$('.mentor-prompt p')?.textContent||'',projectContext:projectForMentor()};
+  const prev=send.textContent;send.disabled=true;send.textContent='Думает…';setMentorStatus('Отправляется…');
+  try{const data=await askMentor(payload);renderMentorReply(data);setMentorStatus('');}
+  catch(e){setMentorStatus(e?.message||'Ошибка наставника.',true);} // keep user's text + project untouched
+  finally{send.disabled=false;send.textContent=prev;} // do NOT clear input
+ });
+}
+
+wireMentorDialog();
 
 function heading(name,desc,action='') { return `<header class="page-heading"><div><h1>${name}</h1><p>${desc}</p></div>${action}</header>`; }
 function overview() {

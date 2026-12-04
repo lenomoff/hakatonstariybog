@@ -172,3 +172,12 @@ textarea::placeholder,input::placeholder{color:#73737b;opacity:1}
  .save-status{left:50%;width:max-content;max-width:calc(100vw - 32px);bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+/* mentor-llm dialog (inside .mentor-body); uses theme tokens, no layout break */
+.mentor-dialog{margin-top:.9rem;display:flex;flex-direction:column;gap:.5rem;min-width:0}
+.mentor-dialog textarea{width:100%;max-width:100%;box-sizing:border-box;resize:vertical;background:var(--surface,#fff);color:var(--ink,#24252c);border:1px solid var(--line,#deded9);border-radius:6px;padding:.5rem}
+.mentor-dialog-actions{display:flex;gap:.5rem}
+.mentor-dialog button{max-width:100%}
+.mentor-reply{border-top:1px solid var(--line,#deded9);padding-top:.6rem;font-size:.95em;overflow-wrap:anywhere}
+.mentor-reply ul{margin:.3rem 0 .5rem;padding-left:1.1rem}
+.mentor-mode{display:inline-block;font-size:.78em;color:var(--muted,#65666e);margin-bottom:.3rem}
