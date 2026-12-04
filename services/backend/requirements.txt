@@ -1,0 +1,9 @@
+fastapi==0.115.12
+uvicorn==0.34.3
+sqlalchemy==2.0.41
+python-jose[cryptography]==3.5.0
+bcrypt==4.3.0
+python-multipart==0.0.20
+httpx==0.28.1
+pydantic==2.11.5
+greenlet==3.2.2

@@ -105,6 +105,8 @@ test('DeepSeek provider posts OpenAI-compatible request with server key, returns
   assert.equal(captured.opts.headers.Authorization, 'Bearer SECRET-KEY');
   const sent = JSON.parse(captured.opts.body);
   assert.equal(sent.model, 'deepseek-flash');
+  assert.deepEqual(sent.thinking, {type:'disabled'});
+  assert.equal(sent.max_tokens, 2048);
   assert.equal(sent.messages[0].role, 'system');
   assert.equal(sent.messages[1].role, 'user');
   assert.ok(!JSON.stringify(out).includes('SECRET-KEY'), 'key must not appear in output');

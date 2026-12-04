@@ -1,30 +1,11 @@
-# Backend
+# Backend: хранение и наставник
 
-**Реализовано минимально (якорь `mentor-llm`):** Node.js 24 + встроенный `node:http`, **без зависимостей**. `POST /api/mentor` — диалог наставника с LLM (**DeepSeek**). Наставник возвращает вопросы, объяснения и обратную связь; **автоматического исполнения задач нет, готовые артефакты не создаются, данные проекта не меняются**. Ключи модели остаются **на сервере** (`LLM_API_KEY`, не в Git/на клиенте). 
+Общий запуск — из корня: `node scripts/start-demo.mjs`. Установка Python-зависимостей, настройка `.env` и полный сценарий: [RUN-DEMO.md](../../RUN-DEMO.md).
 
-Остальное **не** реализовано: проекты и участники, контроль доступа, сохранение и версии, материалы исследований, задачи/спринты/встречи, отдельный контекст проекта, персистентность. Эта задача — только `mentor-llm`.
+- FastAPI (`main.py`), SQLAlchemy, SQLite: авторизация, проекты, workspace, чат, Canvas, задачи, спринты и участники. [Контракт хранения](STORAGE-INTEGRATION.md).
+- Node.js 24 (`server.mjs`, `mentor.mjs`, `provider-deepseek.mjs`): наставник DeepSeek, явный мок и проверка схемы. [Контракт наставника](CONTRACT.md).
+- `app-server.mjs`: общий origin, раздача только frontend, прокси базы и проверка токена перед запросом наставника.
 
-## Запуск
+`app.db` из ветки команды не переносится. Новая база создаётся в `data/pdlc.db`, секрет JWT — `data/auth-secret`; оба исключены из Git. Нет npm-зависимостей. Не запускайте прямой `server.mjs` вместо общего приложения, если нужен вход и сохранение.
 
-```bash
-# Node.js 24+, без npm-зависимостей
-node services/backend/server.mjs            # PORT по умолчанию 4177
-```
-
-Контракт: [CONTRACT.md](CONTRACT.md). Якорь: [INTEGRATION.md](INTEGRATION.md) (`INTEGRATION: mentor-llm`).
-
-## Окружение (секреты не коммитятся; `.env.example` — пустой шаблон)
-
-- `LLM_API_KEY` — **секрет DeepSeek, только серверное окружение**, не в чат/код/Git; **ранее раскрытый ключ отозвать**.
-- `LLM_API_BASE_URL=https://api.deepseek.com`
-- `LLM_MODEL` — **id модели; проверить через `GET /models`, не по памяти** (`node services/backend/list-models.mjs`).
-- `LLM_MOCK=1` — **явно обозначенный мок-провайдер** (без ключа/сети, `mode:"mock"`); живой вызов проверяется отдельно.
-- `LLM_MAX_TOKENS`, `PORT`, `HOST`, `CORS_ORIGIN`.
-
-## Проверки
-
-```bash
-node --test services/backend/server.test.mjs        # мок-провайдер, без ключа
-node services/backend/list-models.mjs               # доступные id модели (нужен LLM_API_KEY)
-node scripts/check-repository.mjs
-```
+Проверки: `node --test services/backend/server.test.mjs services/backend/provider-output.test.mjs services/backend/app-server.test.mjs services/frontend/mentor-api.test.mjs`; `.\.venv\Scripts\python.exe -m unittest discover -s services/backend -p test_storage.py -v` из корня. Моки не доказывают работу DeepSeek; сквозной live-запрос проверяется отдельно.

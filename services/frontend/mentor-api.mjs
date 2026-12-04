@@ -1,7 +1,8 @@
 // Frontend client for POST /api/mentor. Pure; fetch injectable for tests.
 // Sends project data as DATA; never mutates project; never sends any LLM key (key is server-side only).
+import { authHeaders } from './project-api.mjs';
 
-export const DEFAULT_MENTOR_API = 'http://127.0.0.1:4177';
+export const DEFAULT_MENTOR_API = '';
 
 export function mentorApiBase(env) {
   const e = env ?? (typeof window !== 'undefined' ? window : globalThis);
@@ -17,7 +18,7 @@ export async function askMentor(payload, { apiBase, fetchImpl, signal } = {}) {
   try {
     res = await impl(base + '/api/mentor', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...(typeof localStorage !== 'undefined' ? authHeaders() : {}) },
       body: JSON.stringify(payload),
       signal,
     });

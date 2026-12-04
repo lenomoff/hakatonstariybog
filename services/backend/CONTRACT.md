@@ -2,6 +2,8 @@
 
 Стабильный якорь: `mentor-llm`. Реализация: `services/backend/server.mjs`, `handleMentor`. Связанное требование: C01–C11 (прежде всего «ИИ направляет, человек делает»), `rules/product.md`, `openspec/specs/mentor/spec.md`.
 
+В объединённой сборке используйте `node scripts/start-demo.mjs` и same-origin `/api/mentor`. Gateway `app-server.mjs` требует Bearer-токен пользователя, проверяет его через FastAPI `/me` и отвечает 401 без входа. Прямой `server.mjs` остаётся изолированным сервером для модульных проверок; это не публичная точка входа приложения. `/health` gateway возвращает состояние базы и режим наставника; состояние live означает выбранный режим, а не успешность последнего запроса. Для выбора модели: `node --env-file=.env services/backend/list-models.mjs`. Формы проекта и история подключены отдельно через [STORAGE-INTEGRATION.md](STORAGE-INTEGRATION.md).
+
 Провайдер модели: **DeepSeek** (OpenAI-совместимый Chat Completions). Ключ — только серверное окружение `LLM_API_KEY`, **не** на клиенте и **не** в Git. Модель — `LLM_MODEL`, **id проверяется через `GET /models`** (см. ниже), не выбирается по памяти. Базовый URL — `LLM_API_BASE_URL` (по умолчанию `https://api.deepseek.com`).
 
 Мок-провайдер: `LLM_MOCK=1` (или `MENTOR_MOCK=1`) — **явно обозначен**, без сети и ключа, `mode:"mock"`. Без ключа в live-режиме ответ `503 LLM_NOT_CONFIGURED`, ничего не подделывается.

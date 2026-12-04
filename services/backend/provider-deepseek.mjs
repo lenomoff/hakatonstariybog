@@ -28,7 +28,7 @@ export async function listModels({ env = process.env, fetchImpl = globalThis.fet
   if (typeof fetchImpl !== 'function') throw new LlmProviderError('fetch недоступен.');
   let res;
   try {
-    res = await fetchImpl(baseUrl + '/models', { headers: { Authorization: `Bearer ${apiKey}` } });
+    res = await fetchImpl(baseUrl + '/models', { headers: { Authorization: `Bearer ${apiKey}` }, signal: AbortSignal.timeout(20000) });
   } catch {
     throw new LlmProviderError('Не удалось связаться с провайдером модели.');
   }
@@ -56,7 +56,7 @@ export function createDeepseekProvider({ env = process.env, fetchImpl = globalTh
       if (!model) throw new LlmNotConfiguredError('LLM_MODEL не задан. Проверьте доступный id через GET /models (list-models.mjs).');
       if (typeof fetchImpl !== 'function') throw new LlmProviderError('fetch недоступен.');
 
-      // Minimal body. We do NOT rely on thinking-mode-only params; we validate output ourselves.
+      // Short mentor replies use non-thinking mode so reasoning cannot consume the JSON budget.
       const body = {
         model,
         messages: [
@@ -64,7 +64,8 @@ export function createDeepseekProvider({ env = process.env, fetchImpl = globalTh
           { role: 'user', content: user },
         ],
         response_format: { type: 'json_object' },
-        max_tokens: Number(env.LLM_MAX_TOKENS || 1024),
+        thinking: { type: 'disabled' },
+        max_tokens: Number(env.LLM_MAX_TOKENS || 2048),
       };
 
       let res;
@@ -73,6 +74,7 @@ export function createDeepseekProvider({ env = process.env, fetchImpl = globalTh
           method: 'POST',
           headers: { Authorization: `Bearer ${apiKey}`, 'Content-Type': 'application/json' },
           body: JSON.stringify(body),
+          signal: AbortSignal.timeout(60000),
         });
       } catch {
         throw new LlmProviderError('Не удалось связаться с провайдером модели.');
@@ -81,7 +83,8 @@ export function createDeepseekProvider({ env = process.env, fetchImpl = globalTh
       let data;
       try { data = await res.json(); } catch { throw new LlmProviderError('Некорректный ответ провайдера.'); }
       const content = data?.choices?.[0]?.message?.content;
-      if (typeof content !== 'string') throw new LlmProviderError('Провайдер не вернул текст сообщения.');
+      if (data?.choices?.[0]?.finish_reason === 'length') throw new LlmProviderError('Ответ модели обрезан. Попробуйте задать более короткий вопрос.');
+      if (typeof content !== 'string' || !content.trim()) throw new LlmProviderError('Провайдер не вернул текст сообщения. Повторите запрос.');
       return { raw: content };
     },
   };

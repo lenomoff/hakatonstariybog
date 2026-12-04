@@ -1,5 +1,5 @@
 async page => {
- const base='http://127.0.0.1:4176/';
+ const base=new URL('/',page.url()).href;
  const assert=(ok,message)=>{if(!ok)throw Error(message);};
  await page.goto(base);
  const saved=await page.evaluate(()=>localStorage.getItem('point.theme'));

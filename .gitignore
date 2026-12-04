@@ -23,3 +23,8 @@ Thumbs.db
 *.pem
 *.key
 research-private/
+.integration-sources/
+output/
+*.db
+*.db-wal
+*.db-shm
