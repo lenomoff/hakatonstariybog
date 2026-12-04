@@ -10,7 +10,7 @@ class User(Base):
     username = Column(String, unique=True, index=True) # <-- ИЗМЕНЕНО (было email)
     hashed_password = Column(String)
     role = Column(String, default="student")
-    
+
     memberships = relationship("ProjectMember", back_populates="user")
     owned_projects = relationship("Project", back_populates="owner")
 
@@ -20,7 +20,7 @@ class Project(Base):
     title = Column(String)
     description = Column(String)
     owner_id = Column(Integer, ForeignKey("users.id"), nullable=True)
-    
+
     owner = relationship("User", back_populates="owned_projects")
     chats = relationship("ChatMessage", back_populates="project", cascade="all, delete-orphan")
     canvas = relationship("Canvas", back_populates="project", uselist=False, cascade="all, delete-orphan")
@@ -35,7 +35,7 @@ class ProjectMember(Base):
     project_id = Column(Integer, ForeignKey("projects.id"))
     user_id = Column(Integer, ForeignKey("users.id"))
     role = Column(String, default="member")
-    
+
     project = relationship("Project", back_populates="members")
     user = relationship("User", back_populates="memberships")
 

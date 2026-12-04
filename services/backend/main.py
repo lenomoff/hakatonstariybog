@@ -70,11 +70,11 @@ def register(data: Registration, db: Session = Depends(get_db)):
         raise HTTPException(422, "Пароль должен занимать не больше 72 байт UTF-8")
     if "username" not in user_data or "password" not in user_data or "name" not in user_data:
         raise HTTPException(status_code=400, detail="Нужны name, username, password")
-    
+
     db_user = db.query(models.User).filter(models.User.username == user_data["username"]).first()
     if db_user:
         raise HTTPException(status_code=400, detail="Логин уже занят")
-    
+
     new_user = models.User(
         name=user_data["name"],
         username=user_data["username"],
@@ -90,7 +90,7 @@ def login(form_data: OAuth2PasswordRequestForm = Depends(), db: Session = Depend
     user = db.query(models.User).filter(models.User.username == form_data.username).first()
     if not user or not auth.verify_password(form_data.password, user.hashed_password):
         raise HTTPException(status_code=401, detail="Неверный логин или пароль")
-    
+
     access_token = auth.create_access_token(data={"user_id": user.id})
     return {"access_token": access_token, "token_type": "bearer"}
 
@@ -103,7 +103,7 @@ def create_project(data: ProjectCreate, db: Session = Depends(get_db), current_u
     new_project = models.Project(
         title=project_data["title"],
         description=project_data.get("description", ""),
-        owner_id=current_user.id 
+        owner_id=current_user.id
     )
     db.add(new_project)
     db.flush()
@@ -118,17 +118,17 @@ def create_project(data: ProjectCreate, db: Session = Depends(get_db), current_u
         write_workspace(db, new_project, data.workspace)
     else:
         db.commit()
-    
+
     return {"id": new_project.id, "title": new_project.title}
 
 @app.get("/projects/")
 def get_projects(db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
     # Ищем все проекты, где текущий юзер является создателем ИЛИ участником
     projects = db.query(models.Project).outerjoin(models.ProjectMember).filter(
-        (models.Project.owner_id == current_user.id) | 
+        (models.Project.owner_id == current_user.id) |
         (models.ProjectMember.user_id == current_user.id)
     ).distinct().all()
-    
+
     return [{"id": p.id, "title": p.title, "owner_id": p.owner_id} for p in projects]
 
 # --- Canvas, Tasks и т.д. ---
@@ -140,7 +140,7 @@ def save_chat_message(project_id: int, message_data: dict, db: Session = Depends
     project = db.query(models.Project).filter(models.Project.id == project_id).first()
     if not project:
         raise HTTPException(status_code=404, detail="Проект не найден")
-    
+
     new_msg = models.ChatMessage(project_id=project_id, sender=message_data["sender"], text=message_data["text"])
     db.add(new_msg)
     db.commit()
@@ -211,18 +211,18 @@ def add_project_member(project_id: int, member_data: dict, db: Session = Depends
         raise HTTPException(404, "Пользователь не найден")
     if "user_id" not in member_data:
         raise HTTPException(status_code=400, detail="Нужно поле 'user_id'")
-    
+
     # Проверяем, не добавлен ли уже
     existing = db.query(models.ProjectMember).filter(
         models.ProjectMember.project_id == project_id,
         models.ProjectMember.user_id == member_data["user_id"]
     ).first()
-    
+
     if existing:
         return {"status": "already_member"}
-        
+
     member = models.ProjectMember(
-        project_id=project_id, 
+        project_id=project_id,
         user_id=member_data["user_id"],
         role=member_data.get("role", "member")
     )
