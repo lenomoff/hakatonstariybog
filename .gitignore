@@ -23,3 +23,5 @@ Thumbs.db
 *.pem
 *.key
 research-private/
+*.db
+*.sqlite
