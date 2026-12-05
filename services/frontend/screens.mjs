@@ -1,4 +1,5 @@
 import { sample } from './sample-project.mjs';
+import {brandMarkup, mountArcanumMotion} from './arcanum-motion.mjs';
 import { askMentor } from './mentor-api.mjs';
 import {connection, restoreAccount, signIn, signOut, listProjects, preferredProject, openProject, persistProject, chatHistory, saveChat} from './project-api.mjs';
 
@@ -62,7 +63,7 @@ document.body.innerHTML=`
  <a class="skip-link" href="#content">Перейти к содержимому</a>
  <div class="app-shell">
   <aside class="sidebar" aria-label="Навигация проекта">
-   <a class="brand" href="index.html"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span>point<span class="brand-period">.</span></a>
+   <a class="brand" href="index.html" aria-label="ARCANUM — обзор проекта">${brandMarkup}</a>
    <div class="project-switch"><span class="project-monogram">${esc(project.name.slice(0,1))}</span><div><strong>${esc(project.name)}</strong><small>${project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик'}</small></div></div>
    <div class="account-controls"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
    <nav class="navigation">${routes.map(([url,label,i])=>`<a href="${url}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span>${label}</span></a>`).join('')}</nav>
@@ -121,6 +122,7 @@ function wireMentorDialog(){
 }
 
 wireMentorDialog();
+mountArcanumMotion();
 
 function heading(name,desc,action='') { return `<header class="page-heading"><div><h1>${name}</h1><p>${desc}</p></div>${action}</header>`; }
 function overview() {
@@ -188,7 +190,7 @@ function renderPage() {
  questionResize?.disconnect();
  if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
  fitFields();
- document.title=pageTitle()+' — point.';
+ document.title=pageTitle()+' — ARCANUM';
  $('.topbar nav>a').textContent=project.name;
  $('.topbar nav>span').textContent=pageTitle();
  $('.project-monogram').textContent=project.name.slice(0,1);

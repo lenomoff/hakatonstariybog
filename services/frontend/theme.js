@@ -13,7 +13,7 @@
   const theme=preference||(system.matches?'dark':'light');
   document.documentElement.dataset.theme=theme;
   document.documentElement.style.colorScheme=theme;
-  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#0c1825':'#e2eef5');
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#0c1825':'#dce1df');
   if(button){
    button.setAttribute('aria-pressed',String(theme==='dark'));
    button.title=theme==='dark'?'Включить светлую тему':'Включить тёмную тему';
@@ -39,11 +39,17 @@
   const label=header.querySelector('.local-label');if(label)controls.append(label);
   controls.append(button);header.append(controls,notice);
   button.onclick=()=>{
-   preference=document.documentElement.dataset.theme==='dark'?'light':'dark';
-   apply();
+   preference=(preference||document.documentElement.dataset.theme)==='dark'?'light':'dark';
+   if(window.ArcanumMotion)window.ArcanumMotion.transitionTheme(apply,preference);else apply();
    try { localStorage.setItem(key,preference);notice.textContent=preference==='dark'?'Включена тёмная тема':'Включена светлая тема'; }
    catch { notice.textContent='Тема изменена, но браузер не разрешил запомнить выбор. После перезагрузки будет применена системная тема.'; }
   };
+  // During a View Transition Chromium may retarget pointer hits to <html>.
+  document.addEventListener('click',event=>{
+   if(event.target!==document.documentElement || !document.documentElement.dataset.themeTransition)return;
+   const r=button.getBoundingClientRect();
+   if(event.clientX>=r.left && event.clientX<=r.right && event.clientY>=r.top && event.clientY<=r.bottom){event.preventDefault();button.click();}
+  });
   apply();
  });
 })();

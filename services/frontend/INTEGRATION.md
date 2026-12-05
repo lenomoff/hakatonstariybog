@@ -1,5 +1,7 @@
 # project-design-screens
 
+Оформление ARCANUM от 05.12.2026: [arcanum-motion](ARCANUM-MOTION.md). Подключено последним CSS-слоем и отдельным модулем; общие контракты данных сохранены. Передача через `integration/demo`, PR #5 в `design/liquid-glass`.
+
 Точка входа: пять HTML-файлов → общий `screens.mjs`. Маркер `INTEGRATION: project-design-screens` перед созданием оболочки. Экраны: обзор/создание проекта, ручные ответы ИКР, редактируемый план исследования. Liquid Glass, темы и History API сохранены. Демо из `sample-project.mjs` не отправляется как исследование команды.
 
 ## project-storage

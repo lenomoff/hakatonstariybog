@@ -17,6 +17,7 @@ async page => {
     assert(await page.evaluate(()=>window.spaMarker)===marker,'No document reload');
     const before=await page.locator('html').getAttribute('data-theme');
     await page.locator('.theme-toggle').click();
+    await page.waitForFunction(()=>!document.documentElement.dataset.themeTransition);
     assert(await page.locator('html').getAttribute('data-theme')!==before,'Switch changes theme after navigation');
     assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow');
    }
