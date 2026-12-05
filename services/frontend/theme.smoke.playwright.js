@@ -1,5 +1,5 @@
 async page => {
- const base='http://127.0.0.1:4176/';
+ const base=new URL('/',page.url()).href;
  const assert=(ok,message)=>{if(!ok)throw Error(message);};
  await page.goto(base);
  const saved=await page.evaluate(()=>localStorage.getItem('point.theme'));
@@ -14,6 +14,7 @@ async page => {
   await page.waitForFunction(()=>document.documentElement.dataset.theme==='light');
   assert(await page.locator('html').getAttribute('data-theme')==='light','System changes are followed without an override');
   await page.getByRole('button',{name:'Тёмная тема',exact:true}).click();
+  await page.waitForFunction(()=>!document.documentElement.dataset.themeTransition);
   assert(await page.locator('html').getAttribute('data-theme')==='dark','Switch enables dark theme');
   assert(await page.getByRole('button',{name:'Тёмная тема',exact:true}).getAttribute('aria-pressed')==='true','Toggle exposes state');
   assert(await page.evaluate(()=>localStorage.getItem('point.theme'))==='dark','Preference is persisted');
@@ -33,6 +34,7 @@ async page => {
   await page.emulateMedia({contrast:'no-preference'});
   await page.evaluate(()=>{Storage.prototype.setItem=()=>{throw new DOMException('Unavailable','SecurityError');};});
   await page.locator('.theme-toggle').click();
+  await page.waitForFunction(()=>!document.documentElement.dataset.themeTransition);
   assert(await page.locator('html').getAttribute('data-theme')==='light','Switch still works if storage fails');
   assert((await page.locator('.theme-controls + [role=status]').textContent()).includes('не разрешил запомнить'),'Storage limitation is announced');
   assert(await page.evaluate(()=>sessionStorage.getItem('point.project.v1'))===project,'Project data is untouched');
