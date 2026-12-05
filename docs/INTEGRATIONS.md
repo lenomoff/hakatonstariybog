@@ -4,6 +4,9 @@
 
 | ID | Назначение | Якорь INTEGRATION.md | Точка входа | Зависит от | Статус |
 | --- | --- | --- | --- | --- | --- |
+| amvera-deploy | Docker-запуск Node/Python и постоянная SQLite | [Amvera](AMVERA.md) | Dockerfile → scripts/start-demo.mjs --production; amvera.yml | integrated-demo, team-workspace | Подготовлено; production smoke/restart прошёл, Docker-build и облако не проверены |
+| team-workspace | GitHub, роли, ЛК/задачи, личный наставник, доска и переговоры | [Backend](../services/backend/TEAM-INTEGRATION.md), [Frontend](../services/frontend/TEAM-INTEGRATION.md) | collaboration.py → router; team-assistant.mjs → handleTeamAssistant; team-workspace.mjs → mountTeamWorkspace | pdlc-backend-api-v1, project-storage, mentor-llm, workspace-navigation | Подключено локально; роли/приватность, 2 браузера, live DeepSeek personal/diagram, 4 ширины и прежние анимации проверены 05.12 |
+| portable-demo | Переносимое демо Windows x64 без установки runtime | [Сборка](PORTABLE-DEMO.md) | scripts/portable-launcher.mjs → START-ARCANUM.cmd | integrated-demo, встроенные Node/Python | Подключено; CMD из распакованного ZIP, API save/reload и Chromium сценарий проверены 05.12 |
 | project-design-screens | Обзор, создание, ручной ИКР и исследование | [Frontend](../services/frontend/INTEGRATION.md) | services/frontend/index.html → screens.mjs | project-storage, integrated-demo | Подключено; Chromium, серверное сохранение проверено |
 | liquid-glass-variant | Визуальный вариант интерфейса | [Glass](../services/frontend/GLASS-VARIANT.md) | glass-effects.mjs → attachGlass(), glass.css | project-design-screens | Подключено; Chromium; базовый вариант сохранён в отдельной ветке |
 | workspace-theme | Системная/ручная тема | [Тема](../services/frontend/THEME.md) | theme.js, theme.css | localStorage | Подключено; 5 экранов × 4 ширины Chromium |

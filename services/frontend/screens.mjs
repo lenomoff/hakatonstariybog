@@ -1,3 +1,4 @@
+import {TEAM_ROUTES, mountTeamWorkspace} from './team-workspace.mjs';
 import { sample } from './sample-project.mjs';
 import {brandMarkup, mountArcanumMotion} from './arcanum-motion.mjs';
 import { askMentor } from './mentor-api.mjs';
@@ -17,7 +18,7 @@ const icons = {
  chevron:'m9 6 6 6-6 6',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research']];
+const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research'],['personal.html','Личный кабинет','book'],['meeting.html','Стол переговоров','grid'],['settings.html','Настройки','grid']];
 let page = location.pathname.split('/').pop() || 'index.html';
 const pageTitle = () => page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
 const title=pageTitle();
@@ -53,7 +54,8 @@ async function save(next, options={}) {
  } catch(error) {status(error.message,true);return false;}
  finally {saving=false;controls.forEach((el,i)=>el.disabled=disabled[i]);}
 }
-function status(text,error=false) { const el=$('#save-status'); if(!el)return; el.textContent=text; el.classList.toggle('error',error); }
+let statusTimer;
+function status(text,error=false) { const el=$('#save-status'); if(!el)return;clearTimeout(statusTimer);el.textContent=text;el.classList.toggle('error',error);if(text&&!error&&!/несохран|сохраняем|отправл|дождитесь/i.test(text))statusTimer=setTimeout(()=>{if(el.textContent===text)el.textContent='';},4000); }
 function fitFields() { document.querySelectorAll('textarea:not([hidden])').forEach(el=>{el.style.height='auto';el.style.height=el.scrollHeight+'px';}); }
 const count = () => project.answers.filter(x=>x.trim()).length;
 
@@ -67,7 +69,7 @@ document.body.innerHTML=`
    <div class="project-switch"><span class="project-monogram">${esc(project.name.slice(0,1))}</span><div><strong>${esc(project.name)}</strong><small>${project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик'}</small></div></div>
    <div class="account-controls"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
    <nav class="navigation">${routes.map(([url,label,i])=>`<a href="${url}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span>${label}</span></a>`).join('')}</nav>
-   <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Цели и Canvas</span><span>Бэклог и спринты</span><small>Появятся в следующих версиях</small></div>
+   <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Цели и Canvas</span><span>Спринты и ретроспектива</span><small>Появятся в следующих версиях</small></div>
    <div class="sidebar-bottom"><a href="create-project.html">${icon('plus')}Новый проект</a><p>AI-native PDLC тренер</p></div>
   </aside>
   <div class="workspace">
@@ -146,6 +148,7 @@ function create() {
 const prompts=[['Ваша идея','Что вы хотите создать?','Опишите продукт в одном-двух предложениях.'],['Проблема и люди','Для кого это и что сейчас не получается?','Вспомните конкретную ситуацию. Предположения пока можно не доказывать.'],['Идеальный результат','Что изменится для человека, если проблема исчезнет?','Опишите результат для пользователя, а не набор функций.']];
 let step=0;
 let questionResize;
+let teamCleanup;
 function idea() {
  $('#content').innerHTML=heading('Разобраться с идеей','Три вопроса, чтобы отделить решение от проблемы.')+`
  <div class="idea-context"><span>Текущая формулировка</span><p>${esc(project.idea)}</p></div>
@@ -188,7 +191,10 @@ function research() {
 
 function renderPage() {
  questionResize?.disconnect();
- if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
+ teamCleanup?.();teamCleanup=null;
+ document.body.dataset.teamPage=TEAM_ROUTES.includes(page)?page:'';
+ if(TEAM_ROUTES.includes(page))teamCleanup=mountTeamWorkspace($('#content'),{page,setDirty:value=>{dirty=value;}});
+ else if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
  fitFields();
  document.title=pageTitle()+' — ARCANUM';
  $('.topbar nav>a').textContent=project.name;
@@ -214,13 +220,13 @@ function navigate(file,{push=true}={}) {
 }
 renderPage();
 if(storageError)status(storageError,true);
-document.addEventListener('input',e=>{if(e.target.closest('main')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
+document.addEventListener('input',e=>{if(e.target.closest('main')&&!e.target.closest('.team-surface')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
 window.addEventListener('resize',fitFields);
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');
  if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||a.target||a.hasAttribute('download'))return;
  const url=new URL(a.href);const file=url.pathname.split('/').pop()||'index.html';
- if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html'].includes(file))return;
+ if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html',...TEAM_ROUTES].includes(file))return;
  e.preventDefault();if(file!==page)navigate(file);
 });
 window.addEventListener('popstate',e=>{
@@ -293,4 +299,4 @@ try {
  const projects=await refreshProjectList();
  if(projects.length)await selectProject(preferredProject(projects).id);
 }catch(error){status(error.message,true);}finally{$('#content').inert=false;}
-try {const health=await fetch('/health',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());$('.connection-label').textContent=health.mentor==='mock'?'Учебный мок · не DeepSeek':'DeepSeek · готов к запросу';}catch{$('.connection-label').textContent='Сервер наставника недоступен';}
+try {const health=await fetch('/health',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());$('.connection-label').textContent=health.mentor==='mock'?'Учебный мок · не DeepSeek':health.mentor==='live'?'DeepSeek · готов к запросу':'Наставник · нужен ключ API';}catch{$('.connection-label').textContent='Сервер наставника недоступен';}

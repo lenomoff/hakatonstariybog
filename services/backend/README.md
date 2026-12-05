@@ -2,9 +2,12 @@
 
 Общий запуск — из корня: `node scripts/start-demo.mjs`. Установка Python-зависимостей, настройка `.env` и полный сценарий: [RUN-DEMO.md](../../RUN-DEMO.md).
 
+Для показа на другом Windows x64 без установки Node/Python подготовлен [переносимый комплект](../../docs/PORTABLE-DEMO.md): распаковать ZIP и открыть `START-ARCANUM.cmd`. Без ключа доступны формы и база, наставник отмечается как ненастроенный.
+
 - FastAPI (`main.py`), SQLAlchemy, SQLite: авторизация, проекты, workspace, чат, Canvas, задачи, спринты и участники. [Контракт хранения](STORAGE-INTEGRATION.md).
 - Node.js 24 (`server.mjs`, `mentor.mjs`, `provider-deepseek.mjs`): наставник DeepSeek, явный мок и проверка схемы. [Контракт наставника](CONTRACT.md).
 - `app-server.mjs`: общий origin, раздача только frontend, прокси базы и проверка токена перед запросом наставника.
+- `collaboration.py`, `team-assistant.mjs`: роли проекта, назначение задач/сроков, личный кабинет, общий и личный чат, общая доска и личный наставник. [Контракт командного пространства](TEAM-INTEGRATION.md). Для команды в одной сети: `node scripts/start-demo.mjs --lan`.
 
 `app.db` из ветки команды не переносится. Новая база создаётся в `data/pdlc.db`, секрет JWT — `data/auth-secret`; оба исключены из Git. Нет npm-зависимостей. Не запускайте прямой `server.mjs` вместо общего приложения, если нужен вход и сохранение.
 

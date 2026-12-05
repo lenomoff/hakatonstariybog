@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createServer as createMentorServer } from './server.mjs';
+import {handleTeamAssistant} from './team-assistant.mjs';
 
 const frontend = path.resolve(fileURLToPath(new URL('../frontend/', import.meta.url)));
 const types = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.mjs':'text/javascript', '.svg':'image/svg+xml' };
@@ -19,7 +20,8 @@ export function createAppServer({env = process.env, storageUrl = 'http://127.0.0
       const url = new URL(req.url, 'http://localhost');
       if (url.pathname === '/health') {
         const storage = await fetchImpl(storageUrl + '/health', {signal: AbortSignal.timeout(3000)});
-        return json(res, storage.ok ? 200 : 503, {ok:storage.ok, storage:storage.ok ? 'connected' : 'unavailable', mentor:env.LLM_MOCK === '1' ? 'mock' : 'live'});
+        const mock = ['1','true'].includes(env.LLM_MOCK) || ['1','true'].includes(env.MENTOR_MOCK);
+        return json(res, storage.ok ? 200 : 503, {ok:storage.ok, storage:storage.ok ? 'connected' : 'unavailable', mentor:mock ? 'mock' : env.LLM_API_KEY && env.LLM_MODEL ? 'live' : 'unconfigured'});
       }
       if (url.pathname.startsWith('/api/storage/')) {
         const upstream = http.request(storageUrl + url.pathname.slice('/api/storage'.length) + url.search, {
@@ -30,6 +32,7 @@ export function createAppServer({env = process.env, storageUrl = 'http://127.0.0
         req.pipe(upstream);
         return;
       }
+      if (url.pathname === '/api/team-assistant') return handleTeamAssistant(req,res,{env,storageUrl,fetchImpl,provider});
       if (url.pathname === '/api/mentor' || url.pathname === '/api/mentor/models') {
         const auth = await fetchImpl(storageUrl + '/me', {headers:{Authorization:req.headers.authorization || ''}, signal:AbortSignal.timeout(5000)});
         if (!auth.ok) return json(res, auth.status === 401 ? 401 : 503, {error:{message:'Войдите в аккаунт для диалога с наставником.'}});

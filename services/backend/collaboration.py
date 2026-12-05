@@ -1,0 +1,333 @@
+"""INTEGRATION: team-workspace — project roles, tasks, private chat and operation-based board."""
+import json, re, math, datetime
+from uuid import UUID
+from fastapi import APIRouter, Depends, HTTPException, Query
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+from sqlalchemy import Column, Integer, String, Text, Boolean, UniqueConstraint, inspect, text, update, func, or_, and_
+from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
+from database import Base, get_db
+from auth import get_current_user
+import models
+
+ROLES = {"teamlead":"Тимлид", "product":"Продукт", "design":"Дизайн", "frontend":"Frontend", "backend":"Backend", "core":"Core", "ai":"ИИ", "qa":"QA", "research":"Исследования", "member":"Участник", "mentor":"Ментор"}
+router = APIRouter(prefix="/projects/{project_id}")
+
+class ProjectSettings(Base):
+    __tablename__ = 'project_settings'
+    project_id = Column(Integer, primary_key=True)
+    github_url = Column(String, default='')
+
+class BoardElement(Base):
+    __tablename__ = 'board_elements'
+    project_id = Column(Integer, primary_key=True)
+    element_id = Column(String, primary_key=True)
+    payload = Column(Text)
+    version = Column(Integer, default=1)
+    deleted = Column(Boolean, default=False)
+
+class BoardOperation(Base):
+    __tablename__ = 'board_operations'
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, index=True)
+    operation_id = Column(String)
+    payload = Column(Text)
+    __table_args__ = (UniqueConstraint('project_id','operation_id'),)
+
+class TeamMessage(Base):
+    __tablename__ = 'team_messages'
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, index=True)
+    author_id = Column(Integer)
+    recipient_id = Column(Integer, nullable=True)
+    client_id = Column(String)
+    text = Column(Text)
+    created_at = Column(String)
+    __table_args__ = (UniqueConstraint('project_id','author_id','client_id'),)
+
+class AssistantTurn(Base):
+    __tablename__ = 'assistant_turns'
+    id = Column(Integer, primary_key=True)
+    project_id = Column(Integer, index=True)
+    user_id = Column(Integer)
+    intent = Column(String)
+    message = Column(Text)
+    response = Column(Text)
+    created_at = Column(String)
+
+def migrate(engine):
+    """Only add columns to the existing tasks table; never reset user data."""
+    if 'tasks' not in inspect(engine).get_table_names():
+        return
+    found = {c['name'] for c in inspect(engine).get_columns('tasks')}
+    columns = {'assignee_id':'INTEGER', 'assigned_role':"VARCHAR DEFAULT 'member'", 'due_at':'VARCHAR', 'created_by':'INTEGER', 'scope':"VARCHAR DEFAULT 'team'"}
+    with engine.begin() as conn:
+        for name, sql in columns.items():
+            if name not in found:
+                conn.execute(text(f'ALTER TABLE tasks ADD COLUMN {name} {sql}'))
+
+def now():
+    return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+def access(project_id, db, user):
+    project = db.get(models.Project, project_id)
+    if not project: raise HTTPException(404,'Проект не найден')
+    if project.owner_id != user.id and not db.query(models.ProjectMember).filter_by(project_id=project_id,user_id=user.id).first():
+        raise HTTPException(403,'Нет доступа к проекту')
+    return project
+
+def members(db, project):
+    rows = db.query(models.ProjectMember,models.User).join(models.User,models.User.id==models.ProjectMember.user_id).filter(models.ProjectMember.project_id==project.id).all()
+    result = {u.id:{'user_id':u.id,'name':u.name,'username':u.username,'role':'teamlead' if u.id==project.owner_id else m.role,'owner':u.id==project.owner_id} for m,u in rows}
+    if project.owner_id and project.owner_id not in result:
+        u=db.get(models.User,project.owner_id)
+        if u: result[u.id]={'user_id':u.id,'name':u.name,'username':u.username,'role':'teamlead','owner':True}
+    return list(result.values())
+
+def lead(db, project, user):
+    return project.owner_id==user.id or any(m['user_id']==user.id and m['role']=='teamlead' for m in members(db,project))
+
+def require_lead(db, project, user):
+    if not lead(db,project,user): raise HTTPException(403,'Это действие доступно тимлиду')
+
+def member_ids(db,project): return {m['user_id'] for m in members(db,project)}
+
+class Strict(BaseModel):
+    model_config=ConfigDict(extra='forbid')
+
+class SettingsInput(Strict):
+    github_url: str = Field(default='',max_length=300)
+    @field_validator('github_url')
+    @classmethod
+    def github(cls,value):
+        value=value.strip().rstrip('/')
+        if value and not re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+',value):
+            raise ValueError('Нужна ссылка https://github.com/владелец/репозиторий')
+        return value
+
+class MemberInput(Strict):
+    username: str | None = Field(default=None,max_length=100)
+    user_id: int | None = Field(default=None,gt=0)
+    role: str = 'member'
+    @field_validator('role')
+    @classmethod
+    def role_valid(cls,value):
+        if value not in ROLES: raise ValueError('Неизвестная роль')
+        return value
+
+@router.get('/settings')
+def settings(project_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    p=access(project_id,db,user);s=db.get(ProjectSettings,project_id)
+    return {'github_url':s.github_url if s else '', 'can_manage':lead(db,p,user),'roles':ROLES}
+
+@router.put('/settings')
+def save_settings(project_id:int,data:SettingsInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    require_lead(db,access(project_id,db,user),user)
+    row=db.get(ProjectSettings,project_id) or ProjectSettings(project_id=project_id)
+    row.github_url=data.github_url;db.add(row);db.commit()
+    return {'github_url':row.github_url}
+
+@router.get('/members')
+def get_members(project_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    return members(db,access(project_id,db,user))
+
+@router.post('/members')
+def add_member(project_id:int,data:MemberInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    project=access(project_id,db,user);require_lead(db,project,user)
+    target=db.get(models.User,data.user_id) if data.user_id else db.query(models.User).filter_by(username=data.username).first()
+    if not target: raise HTTPException(404,'Пользователь не найден. Ему нужно зарегистрироваться на этом сервере')
+    if target.id==project.owner_id and data.role!='teamlead': raise HTTPException(422,'Владелец проекта остаётся тимлидом')
+    row=db.query(models.ProjectMember).filter_by(project_id=project_id,user_id=target.id).first()
+    if not row: row=models.ProjectMember(project_id=project_id,user_id=target.id);db.add(row)
+    row.role=data.role;db.commit()
+    return {'status':'saved','user_id':target.id,'role':data.role}
+
+class TaskInput(Strict):
+    title: str = Field(min_length=1,max_length=200)
+    description: str = Field(default='',max_length=6000)
+    assignee_id: int | None = Field(default=None,gt=0)
+    due_at: str | None = None
+    scope: str = 'team'
+    sprint_id: int | None = None
+    @field_validator('title')
+    @classmethod
+    def title_valid(cls,v):
+        if not v.strip(): raise ValueError('Укажите задачу')
+        return v.strip()
+    @field_validator('scope')
+    @classmethod
+    def scope_valid(cls,v):
+        if v not in {'team','personal'}: raise ValueError('Недопустимый список')
+        return v
+    @field_validator('due_at')
+    @classmethod
+    def deadline(cls,v):
+        if v:
+            dt=datetime.datetime.fromisoformat(v.replace('Z','+00:00'))
+            if not dt.tzinfo: raise ValueError('Укажите часовой пояс дедлайна')
+            return dt.astimezone(datetime.timezone.utc).isoformat()
+        return None
+
+def task_json(t):
+    return {k:getattr(t,k) for k in ['id','title','description','status','priority','assignee_id','assigned_role','due_at','created_by','scope','sprint_id']}
+
+def tasks(db,project_id,user):
+    return [task_json(t) for t in db.query(models.Task).filter(models.Task.project_id==project_id,or_(models.Task.scope=='team',models.Task.scope==None,models.Task.assignee_id==user.id)).order_by(models.Task.id.desc()).all()]
+
+@router.get('/tasks')
+def get_tasks(project_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    access(project_id,db,user);return tasks(db,project_id,user)
+
+@router.post('/tasks')
+def create_task(project_id:int,data:TaskInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    project=access(project_id,db,user)
+    assignee=user.id if data.scope=='personal' else data.assignee_id
+    if assignee and assignee not in member_ids(db,project): raise HTTPException(422,'Исполнитель не входит в команду')
+    if assignee and assignee!=user.id: require_lead(db,project,user)
+    if data.sprint_id is not None:
+        sprint=db.get(models.Sprint,data.sprint_id)
+        if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
+    role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member')
+    row=models.Task(project_id=project_id,title=data.title,description=data.description,assignee_id=assignee,assigned_role=role,due_at=data.due_at,created_by=user.id,scope=data.scope,sprint_id=data.sprint_id)
+    db.add(row);db.commit();db.refresh(row);return task_json(row)
+
+class TaskStatus(Strict):
+    status: str
+    @field_validator('status')
+    @classmethod
+    def status_valid(cls,v):
+        if v not in {'todo','in_progress','done'}: raise ValueError('Неизвестный статус')
+        return v
+
+@router.patch('/tasks/{task_id}')
+def update_task(project_id:int,task_id:int,data:TaskStatus,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    p=access(project_id,db,user);t=db.get(models.Task,task_id)
+    if not t or t.project_id!=project_id: raise HTTPException(404,'Задача не найдена')
+    if t.scope=='personal' and t.assignee_id!=user.id: raise HTTPException(403,'Личная задача другого участника')
+    if user.id not in {t.assignee_id,t.created_by} and not lead(db,p,user): raise HTTPException(403,'Статус меняет исполнитель или тимлид')
+    t.status=data.status;db.commit();return task_json(t)
+
+class MessageInput(Strict):
+    text: str = Field(min_length=1,max_length=4000)
+    recipient_id: int | None = Field(default=None,gt=0)
+    client_id: str = Field(min_length=1,max_length=80)
+    @field_validator('text')
+    @classmethod
+    def nonempty(cls,v):
+        if not v.strip(): raise ValueError('Пустое сообщение')
+        return v.strip()
+
+def message_json(row,db):
+    author=db.get(models.User,row.author_id)
+    return {'id':row.id,'author_id':row.author_id,'name':author.name if author else 'Участник','recipient_id':row.recipient_id,'text':row.text,'created_at':row.created_at}
+
+def messages(db,project_id,user,recipient_id):
+    q=db.query(TeamMessage).filter_by(project_id=project_id)
+    if recipient_id is None: q=q.filter(TeamMessage.recipient_id==None)
+    else: q=q.filter(or_(and_(TeamMessage.author_id==user.id,TeamMessage.recipient_id==recipient_id),and_(TeamMessage.author_id==recipient_id,TeamMessage.recipient_id==user.id)))
+    return [message_json(r,db) for r in reversed(q.order_by(TeamMessage.id.desc()).limit(100).all())]
+
+@router.post('/messages')
+def send_message(project_id:int,data:MessageInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    p=access(project_id,db,user)
+    if data.recipient_id is not None and (data.recipient_id not in member_ids(db,p) or data.recipient_id==user.id): raise HTTPException(422,'Выберите другого участника команды')
+    existing=db.query(TeamMessage).filter_by(project_id=project_id,author_id=user.id,client_id=data.client_id).first()
+    if existing: return message_json(existing,db)
+    row=TeamMessage(project_id=project_id,author_id=user.id,recipient_id=data.recipient_id,client_id=data.client_id,text=data.text,created_at=now())
+    db.add(row)
+    try: db.commit()
+    except IntegrityError:
+        db.rollback();row=db.query(TeamMessage).filter_by(project_id=project_id,author_id=user.id,client_id=data.client_id).one()
+    return message_json(row,db)
+
+def board_payload(value):
+    if not isinstance(value,dict) or value.get('type') not in {'note','stroke','arrow'}: raise HTTPException(422,'Некорректный элемент доски')
+    def num(key,default=0):
+        n=value.get(key,default)
+        if isinstance(n,bool) or not isinstance(n,(int,float)) or not math.isfinite(n) or abs(n)>100000: raise HTTPException(422,'Некорректные координаты')
+        return n
+    color=value.get('color','blue')
+    if color not in {'blue','gold','green','red'}: raise HTTPException(422,'Неизвестный цвет')
+    common={'type':value['type'],'color':color}
+    if value['type']=='note':
+        label=value.get('text','')
+        if not isinstance(label,str) or not 1<=len(label)<=400: raise HTTPException(422,'Текст заметки: 1–400 символов')
+        return {**common,'x':num('x'),'y':num('y'),'text':label}
+    if value['type']=='arrow':
+        linked={}
+        for key in ['from_id','to_id']:
+            if key in value:
+                if not isinstance(value[key],str) or not 1<=len(value[key])<=80: raise HTTPException(422,'Некорректная связь')
+                linked[key]=value[key]
+        return {**common,**{k:num(k) for k in ['x1','y1','x2','y2']},**linked}
+    points=value.get('points',[])
+    if not isinstance(points,list) or not 2<=len(points)<=1200: raise HTTPException(422,'Некорректный штрих')
+    if any(not isinstance(p,list) or len(p)!=2 or any(isinstance(v,bool) or not isinstance(v,(int,float)) or not math.isfinite(v) or abs(v)>100000 for v in p) for p in points): raise HTTPException(422,'Некорректные точки')
+    return {**common,'points':points}
+
+class BoardOp(Strict):
+    operation_id: str = Field(min_length=1,max_length=80)
+    element_id: str = Field(min_length=1,max_length=80)
+    expected_version: int = Field(default=0,ge=0)
+    kind: str = 'put'
+    element: dict | None = None
+
+class BoardBatch(Strict):
+    operations: list[BoardOp] = Field(min_length=1,max_length=60)
+
+@router.post('/board/operations')
+def board_operations(project_id:int,data:BoardBatch,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    access(project_id,db,user);results=[]
+    for op in data.operations:
+        old=db.query(BoardOperation).filter_by(project_id=project_id,operation_id=op.operation_id).first()
+        if old:
+            saved=json.loads(old.payload)
+            same=saved['element_id']==op.element_id and saved['version']==op.expected_version+1 and saved['deleted']==(op.kind=='delete') and op.kind in {'put','delete'}
+            if same and op.kind=='put': same=saved['element']==board_payload(op.element)
+            if not same: raise HTTPException(409,'Этот запрос уже сохранён с другим содержимым. Обновите доску; текст черновика остаётся в форме')
+            results.append(saved);continue
+        if op.kind not in {'put','delete'}: raise HTTPException(422,'Неизвестная операция')
+        element=board_payload(op.element) if op.kind=='put' else None
+        row=db.get(BoardElement,(project_id,op.element_id))
+        if not row:
+            if op.expected_version or op.kind=='delete': raise HTTPException(409,'Доска изменилась. Обновите её и повторите')
+            if db.query(BoardElement).filter_by(project_id=project_id,deleted=False).count()>=2000: raise HTTPException(422,'На доске уже 2000 элементов. Удалите лишние')
+            row=BoardElement(project_id=project_id,element_id=op.element_id,payload=json.dumps(element),version=1,deleted=False);db.add(row)
+            try: db.flush()
+            except IntegrityError: db.rollback();raise HTTPException(409,'Элемент уже изменён другим участником')
+        else:
+            changed=db.execute(update(BoardElement).where(BoardElement.project_id==project_id,BoardElement.element_id==op.element_id,BoardElement.version==op.expected_version).values(payload=json.dumps(element),version=op.expected_version+1,deleted=op.kind=='delete'))
+            if not changed.rowcount: raise HTTPException(409,'Элемент уже изменён другим участником. Ваш черновик остаётся на экране')
+        result={'element_id':op.element_id,'version':op.expected_version+1,'deleted':op.kind=='delete','element':element}
+        event=BoardOperation(project_id=project_id,operation_id=op.operation_id,payload=json.dumps(result));db.add(event);db.flush();results.append(result)
+    db.commit();return {'operations':results}
+
+@router.get('/collaboration/state')
+def state(project_id:int,after:int=Query(default=-1,ge=-1),recipient_id:int|None=None,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    p=access(project_id,db,user)
+    if recipient_id is not None and recipient_id not in member_ids(db,p): raise HTTPException(422,'Участник не найден')
+    cursor=db.query(func.max(BoardOperation.id)).filter_by(project_id=project_id).scalar() or 0
+    if after<0:
+        elements=[{'element_id':r.element_id,'version':r.version,'deleted':r.deleted,'element':json.loads(r.payload)} for r in db.query(BoardElement).filter_by(project_id=project_id).all()]
+    else:
+        elements=[json.loads(r.payload) for r in db.query(BoardOperation).filter(BoardOperation.project_id==project_id,BoardOperation.id>after,BoardOperation.id<=cursor).order_by(BoardOperation.id).all()]
+    s=db.get(ProjectSettings,project_id)
+    return {'project_id':project_id,'me':user.id,'can_manage':lead(db,p,user),'members':members(db,p),'roles':ROLES,'github_url':s.github_url if s else '', 'tasks':tasks(db,project_id,user),'messages':messages(db,project_id,user,recipient_id),'board':elements,'cursor':cursor}
+
+class TurnInput(Strict):
+    intent: str = Field(max_length=30)
+    message: str = Field(min_length=1,max_length=6000)
+    response: dict
+
+@router.get('/assistant-history')
+def get_history(project_id:int,intent:str='personal',db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    access(project_id,db,user)
+    return [{'id':r.id,'message':r.message,'response':json.loads(r.response),'created_at':r.created_at} for r in reversed(db.query(AssistantTurn).filter_by(project_id=project_id,user_id=user.id,intent=intent).order_by(AssistantTurn.id.desc()).limit(20).all())]
+
+@router.post('/assistant-history')
+def save_history(project_id:int,data:TurnInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    access(project_id,db,user)
+    payload=json.dumps(data.response,ensure_ascii=False)
+    if len(payload)>32000: raise HTTPException(422,'Слишком большой ответ')
+    row=AssistantTurn(project_id=project_id,user_id=user.id,intent=data.intent,message=data.message,response=payload,created_at=now());db.add(row);db.commit()
+    return {'id':row.id}

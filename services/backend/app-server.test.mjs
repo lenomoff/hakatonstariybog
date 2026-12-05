@@ -25,3 +25,12 @@ test('one origin serves only frontend, forwards auth, and protects mentor',async
   assert.equal(reply.status,200);assert.equal((await reply.json()).mode,'mock');
   assert.equal((await (await fetch(base+'/health')).json()).storage,'connected');
 });
+
+test('health does not advertise a live mentor without server configuration',async t=>{
+  for(const [env,expected] of [[{},'unconfigured'],[{LLM_API_KEY:'local-test'},'unconfigured'],[{LLM_API_KEY:'local-test',LLM_MODEL:'test-model'},'live'],[{LLM_MOCK:'true'},'mock']]){
+    const app=createAppServer({env,fetchImpl:async()=>new Response('{}',{status:200})});
+    await new Promise(resolve=>app.listen(0,'127.0.0.1',resolve));
+    try {assert.equal((await(await fetch(`http://127.0.0.1:${app.address().port}/health`)).json()).mentor,expected);}
+    finally {app.closeAllConnections();await new Promise(resolve=>app.close(resolve));}
+  }
+});

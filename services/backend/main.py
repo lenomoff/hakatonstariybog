@@ -7,6 +7,9 @@ from datetime import timedelta
 import models, auth
 from database import engine, get_db
 
+from collaboration import router as collaboration_router, migrate
+
+migrate(engine)
 models.Base.metadata.create_all(bind=engine)
 app = FastAPI(title="PDLC Trainer - Backend API")
 
@@ -171,22 +174,6 @@ def get_canvas(project_id: int, db: Session = Depends(get_db), current_user: mod
         return {"status": "empty"}
     return {"problem": canvas.problem, "target_audience": canvas.target_audience}
 
-@app.post("/projects/{project_id}/tasks")
-def create_task(project_id: int, task_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    if task_data.get("sprint_id") is not None:
-        sprint = db.get(models.Sprint, task_data["sprint_id"])
-        if sprint is None or sprint.project_id != project_id:
-            raise HTTPException(422, "Спринт относится к другому проекту или не найден")
-    task = models.Task(project_id=project_id, title=task_data["title"], sprint_id=task_data.get("sprint_id"))
-    db.add(task)
-    db.commit()
-    return {"id": task.id, "title": task.title}
-
-@app.get("/projects/{project_id}/tasks")
-def get_tasks(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    tasks = db.query(models.Task).filter(models.Task.project_id == project_id).all()
-    return [{"id": t.id, "title": t.title} for t in tasks]
-
 @app.post("/projects/{project_id}/sprints")
 def create_sprint(project_id: int, sprint_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
     sprint = models.Sprint(project_id=project_id, name=sprint_data["name"])
@@ -199,46 +186,5 @@ def get_sprints(project_id: int, db: Session = Depends(get_db), current_user: mo
     sprints = db.query(models.Sprint).filter(models.Sprint.project_id == project_id).all()
     return [{"id": s.id, "name": s.name} for s in sprints]
 
-# --- КОМАНДА ПРОЕКТА ---
-@app.post("/projects/{project_id}/members")
-def add_project_member(project_id: int, member_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    project = db.get(models.Project, project_id)
-    if project.owner_id != current_user.id:
-        raise HTTPException(403, "Участников добавляет владелец")
-    if member_data.get("role", "member") not in {"member", "mentor"}:
-        raise HTTPException(422, "Недопустимая роль")
-    if db.get(models.User, member_data.get("user_id")) is None:
-        raise HTTPException(404, "Пользователь не найден")
-    if "user_id" not in member_data:
-        raise HTTPException(status_code=400, detail="Нужно поле 'user_id'")
-
-    # Проверяем, не добавлен ли уже
-    existing = db.query(models.ProjectMember).filter(
-        models.ProjectMember.project_id == project_id,
-        models.ProjectMember.user_id == member_data["user_id"]
-    ).first()
-
-    if existing:
-        return {"status": "already_member"}
-
-    member = models.ProjectMember(
-        project_id=project_id,
-        user_id=member_data["user_id"],
-        role=member_data.get("role", "member")
-    )
-    db.add(member)
-    db.commit()
-    return {"status": "added", "member_id": member.id}
-
-@app.get("/projects/{project_id}/members")
-def get_project_members(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    members = db.query(models.ProjectMember).filter(models.ProjectMember.project_id == project_id).all()
-    result = []
-    for m in members:
-        user = db.query(models.User).filter(models.User.id == m.user_id).first()
-        result.append({
-            "user_id": user.id,
-            "name": user.name,
-            "role": m.role
-        })
-    return result
+# INTEGRATION: team-workspace
+app.include_router(collaboration_router)

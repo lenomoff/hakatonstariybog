@@ -76,6 +76,11 @@ class Task(Base):
     description = Column(Text, default="")
     status = Column(String, default="todo")
     priority = Column(String, default="medium")
+    assignee_id = Column(Integer, ForeignKey("users.id"), nullable=True)
+    assigned_role = Column(String, default="member")
+    due_at = Column(String, nullable=True)
+    created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
+    scope = Column(String, default="team")
     project = relationship("Project", back_populates="tasks")
     sprint = relationship("Sprint", back_populates="tasks")
 
