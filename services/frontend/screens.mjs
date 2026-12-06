@@ -67,10 +67,11 @@ document.body.innerHTML=`
   <aside class="sidebar" aria-label="Навигация проекта">
    <a class="brand" href="index.html" aria-label="ARCANUM — обзор проекта">${brandMarkup}</a>
    <div class="project-switch"><span class="project-monogram">${esc(project.name.slice(0,1))}</span><div><strong>${esc(project.name)}</strong><small>${project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик'}</small></div></div>
-   <div class="account-controls"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
-   <nav class="navigation">${routes.map(([url,label,i])=>`<a href="${url}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span>${label}</span></a>`).join('')}</nav>
+   <button type="button" class="mobile-project-toggle button secondary compact" aria-expanded="false" aria-controls="project-account project-actions">Проект ${icon('chevron')}</button>
+   <div class="account-controls" id="project-account"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
+   <nav class="navigation" aria-label="Разделы проекта">${routes.map(([url,label,i],n)=>`<a href="${url}" aria-label="${label}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span class="nav-label-full">${label}</span><span class="nav-label-mobile" aria-hidden="true">${['Обзор','Идея','Исслед.','Задачи','Доска','Настройки'][n]}</span></a>`).join('')}</nav>
    <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Цели и Canvas</span><span>Спринты и ретроспектива</span><small>Появятся в следующих версиях</small></div>
-   <div class="sidebar-bottom"><a href="create-project.html">${icon('plus')}Новый проект</a><p>AI-native PDLC тренер</p></div>
+   <div class="sidebar-bottom" id="project-actions"><a href="create-project.html">${icon('plus')}Новый проект</a><p>AI-native PDLC тренер</p></div>
   </aside>
   <div class="workspace">
    <header class="topbar"><nav aria-label="Хлебные крошки"><a href="workspace.html">${esc(project.name)}</a>${icon('chevron')}<span>${title}</span></nav><span class="local-label">Сохранение в базе · по кнопке</span></header>
@@ -81,6 +82,21 @@ document.body.innerHTML=`
    <div id="save-status" class="save-status" role="status" aria-live="polite"></div>
   </div>
  </div>`;
+
+// INTEGRATION: mobile-navigation — reuse the same routes outside the blurred sidebar,
+// whose backdrop-filter would otherwise contain a fixed bottom navigation.
+const mobileNavigation=matchMedia('(max-width:900px)');
+const navigation=$('.navigation'),sidebar=$('.sidebar'),projectToggle=$('.mobile-project-toggle');
+const navigationHome=document.createComment('desktop navigation');navigation.before(navigationHome);
+function closeProjectMenu(){sidebar.removeAttribute('data-mobile-menu');projectToggle.setAttribute('aria-expanded','false');}
+function placeNavigation(){
+ if(mobileNavigation.matches)document.body.append(navigation);else navigationHome.after(navigation);
+ navigation.classList.toggle('mobile-bottom-navigation',mobileNavigation.matches);closeProjectMenu();
+ requestAnimationFrame(()=>document.dispatchEvent(new Event('point:routechange')));
+}
+projectToggle.onclick=()=>{const open=projectToggle.getAttribute('aria-expanded')!=='true';projectToggle.setAttribute('aria-expanded',String(open));sidebar.toggleAttribute('data-mobile-menu',open);};
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&sidebar.hasAttribute('data-mobile-menu')){closeProjectMenu();projectToggle.focus();}});
+mobileNavigation.addEventListener('change',placeNavigation);placeNavigation();
 
 // Wire mentor dialog inside .mentor-body. Sends project DATA; never mutates project; on error keeps user text + project.
 function projectForMentor() { return project.demo ? {demo:true, note:'На экране учебный пример, а не исследование команды.'} : structuredClone(project); }
@@ -213,7 +229,7 @@ let restoringHistory=false;
 function navigate(file,{push=true}={}) {
  if(saving){status('Дождитесь сохранения.',true);return false;}
  if(dirty&&!confirm('Есть несохранённый текст. Перейти без сохранения?'))return false;
- dirty=false;page=file;status('');
+ dirty=false;page=file;status('');closeProjectMenu();
  if(push)history.pushState({pointIndex:++historyIndex},'',file);
  renderPage();$('#content').focus({preventScroll:true});window.scrollTo(0,0);
  return true;

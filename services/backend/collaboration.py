@@ -3,7 +3,7 @@ import json, re, math, datetime
 from uuid import UUID
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
-from sqlalchemy import Column, Integer, String, Text, Boolean, UniqueConstraint, inspect, text, update, func, or_, and_
+from sqlalchemy import Column, Integer, String, Text, Boolean, UniqueConstraint, inspect, text, update, func, or_, and_, case
 from sqlalchemy.orm import Session
 from sqlalchemy.exc import IntegrityError
 from database import Base, get_db
@@ -60,7 +60,7 @@ def migrate(engine):
     if 'tasks' not in inspect(engine).get_table_names():
         return
     found = {c['name'] for c in inspect(engine).get_columns('tasks')}
-    columns = {'assignee_id':'INTEGER', 'assigned_role':"VARCHAR DEFAULT 'member'", 'due_at':'VARCHAR', 'created_by':'INTEGER', 'scope':"VARCHAR DEFAULT 'team'"}
+    columns = {'assignee_id':'INTEGER', 'assigned_role':"VARCHAR DEFAULT 'member'", 'due_at':'VARCHAR', 'created_by':'INTEGER', 'scope':"VARCHAR DEFAULT 'team'", 'viewed_at':'VARCHAR', 'started_at':'VARCHAR', 'steps':"TEXT DEFAULT '[]'"}
     with engine.begin() as conn:
         for name, sql in columns.items():
             if name not in found:
@@ -149,6 +149,12 @@ class TaskInput(Strict):
     due_at: str | None = None
     scope: str = 'team'
     sprint_id: int | None = None
+    steps: list[str] = Field(default_factory=list,max_length=20)
+    @field_validator('steps')
+    @classmethod
+    def steps_valid(cls,v):
+        if any(not s.strip() or len(s.strip())>200 for s in v): raise ValueError('Шаг: 1–200 символов')
+        return [s.strip() for s in v]
     @field_validator('title')
     @classmethod
     def title_valid(cls,v):
@@ -169,7 +175,7 @@ class TaskInput(Strict):
         return None
 
 def task_json(t):
-    return {k:getattr(t,k) for k in ['id','title','description','status','priority','assignee_id','assigned_role','due_at','created_by','scope','sprint_id']}
+    return {**{k:getattr(t,k) for k in ['id','title','description','status','priority','assignee_id','assigned_role','due_at','created_by','scope','sprint_id','viewed_at','started_at']},'steps':json.loads(t.steps or '[]')}
 
 def tasks(db,project_id,user):
     return [task_json(t) for t in db.query(models.Task).filter(models.Task.project_id==project_id,or_(models.Task.scope=='team',models.Task.scope==None,models.Task.assignee_id==user.id)).order_by(models.Task.id.desc()).all()]
@@ -189,6 +195,7 @@ def create_task(project_id:int,data:TaskInput,db:Session=Depends(get_db),user:mo
         if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
     role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member')
     row=models.Task(project_id=project_id,title=data.title,description=data.description,assignee_id=assignee,assigned_role=role,due_at=data.due_at,created_by=user.id,scope=data.scope,sprint_id=data.sprint_id)
+    row.steps=json.dumps([{'title':s,'done':False} for s in data.steps])
     db.add(row);db.commit();db.refresh(row);return task_json(row)
 
 class TaskStatus(Strict):
@@ -196,7 +203,7 @@ class TaskStatus(Strict):
     @field_validator('status')
     @classmethod
     def status_valid(cls,v):
-        if v not in {'todo','in_progress','done'}: raise ValueError('Неизвестный статус')
+        if v not in {'todo','in_progress','review','done'}: raise ValueError('Неизвестный статус')
         return v
 
 @router.patch('/tasks/{task_id}')
@@ -205,7 +212,52 @@ def update_task(project_id:int,task_id:int,data:TaskStatus,db:Session=Depends(ge
     if not t or t.project_id!=project_id: raise HTTPException(404,'Задача не найдена')
     if t.scope=='personal' and t.assignee_id!=user.id: raise HTTPException(403,'Личная задача другого участника')
     if user.id not in {t.assignee_id,t.created_by} and not lead(db,p,user): raise HTTPException(403,'Статус меняет исполнитель или тимлид')
-    t.status=data.status;db.commit();return task_json(t)
+    # INTEGRATION: task-approval — a member cannot bypass the leader through the API.
+    if t.scope!='personal' and data.status=='done' and not lead(db,p,user):
+        raise HTTPException(403,'Выполнение подтверждает тимлид. Отправьте задачу на проверку')
+    t.status=data.status
+    if user.id==t.assignee_id and data.status=='in_progress':
+        db.flush()  # Session disables autoflush; activity must see the explicit new status.
+        record_activity(db,t,True)
+    db.commit();db.refresh(t);return task_json(t)
+
+# INTEGRATION: task-activity — explicit assignee actions, never a polling side effect.
+def assigned_task(project_id,task_id,db,user):
+    access(project_id,db,user);task=db.get(models.Task,task_id)
+    if not task or task.project_id!=project_id: raise HTTPException(404,'Задача не найдена')
+    if task.assignee_id!=user.id: raise HTTPException(403,'Действие доступно исполнителю задачи')
+    return task
+
+def record_activity(db,task,started=False):
+    # COALESCE preserves the first receipt even when two browser tabs act together.
+    values={'viewed_at':func.coalesce(models.Task.viewed_at,now())}
+    if started:
+        values['started_at']=case((models.Task.status!='done',func.coalesce(models.Task.started_at,now())),else_=models.Task.started_at)
+        values['status']=case((models.Task.status=='todo','in_progress'),else_=models.Task.status)
+    db.execute(update(models.Task).where(models.Task.id==task.id).values(**values))
+
+class TaskActivity(Strict):
+    event: str
+    @field_validator('event')
+    @classmethod
+    def event_valid(cls,v):
+        if v not in {'viewed','started'}: raise ValueError('Неизвестное действие')
+        return v
+
+@router.post('/tasks/{task_id}/activity')
+def task_activity(project_id:int,task_id:int,data:TaskActivity,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    task=assigned_task(project_id,task_id,db,user)
+    record_activity(db,task,data.event=='started');db.commit();db.refresh(task);return task_json(task)
+
+class TaskStep(Strict):
+    done: bool = Field(strict=True)
+
+@router.patch('/tasks/{task_id}/steps/{step_index}')
+def update_task_step(project_id:int,task_id:int,step_index:int,data:TaskStep,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    task=assigned_task(project_id,task_id,db,user);steps=json.loads(task.steps or '[]')
+    if step_index<0 or step_index>=len(steps): raise HTTPException(422,'Шаг не найден')
+    steps[step_index]['done']=data.done;task.steps=json.dumps(steps)
+    record_activity(db,task,True);db.commit();db.refresh(task);return task_json(task)
 
 class MessageInput(Strict):
     text: str = Field(min_length=1,max_length=4000)

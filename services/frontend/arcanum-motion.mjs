@@ -1,6 +1,7 @@
 /* Local cosmetic layer: no project data, requests or routing contracts. */
 const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 const contrast = matchMedia('(prefers-contrast: more)');
+const mobileTheme = matchMedia('(max-width:900px), (pointer:coarse)');
 let entranceAnimations = [];
 let activeTransition;
 let sweepAnimation;
@@ -63,22 +64,26 @@ function transitionTheme(apply, next) {
   const root=document.documentElement;const band=document.querySelector('.theme-liquid-band');
   entranceAnimations.forEach(a=>a.cancel());
   activeTransition?.skipTransition();sweepAnimation?.cancel();
-  if(reduced.matches || contrast.matches){delete root.dataset.themeTransition;band?.classList.remove('is-sweeping');apply();return;}
+  if(reduced.matches || contrast.matches){delete root.dataset.themeTransition;band?.classList.remove('is-sweeping','is-mobile-sweep');apply();return;}
   const ltr=next==='dark';
   root.dataset.themeTransition=ltr?'ltr':'rtl';
   band.classList.add('is-sweeping');
+  band.classList.toggle('is-mobile-sweep',mobileTheme.matches);
   const half=band.getBoundingClientRect().width/2;
   const span=innerWidth;
   const from=ltr?-half:innerWidth-half,to=ltr?innerWidth-half:-half;
   band.style.transform=`translate3d(${from}px,0,0)`;
   const finish=transition=>{
     if(transition!==activeTransition)return;
-    band.classList.remove('is-sweeping');delete root.dataset.themeTransition;activeTransition=null;
+    band.classList.remove('is-sweeping','is-mobile-sweep');delete root.dataset.themeTransition;activeTransition=null;
   };
-  if(!document.startViewTransition) {
+  // INTEGRATION: mobile-navigation — mobile theme uses one narrow compositor layer,
+  // not two full-page snapshots with animated clip paths over live blurred panels.
+  if(mobileTheme.matches || !document.startViewTransition) {
     apply();
-    sweepAnimation=band.animate([{transform:`translate3d(${from}px,0,0)`,opacity:0},{opacity:1,offset:.12},{transform:`translate3d(${to}px,0,0)`,opacity:0}],{duration:850,easing:ease});
-    const marker={};activeTransition=marker;sweepAnimation.finished.catch(()=>{}).then(()=>finish(marker));return;
+    const flight=band.animate([{transform:`translate3d(${from}px,0,0)`,opacity:0},{opacity:1,offset:.12},{transform:`translate3d(${to}px,0,0)`,opacity:0}],{duration:mobileTheme.matches?380:850,easing:ease});
+    sweepAnimation=flight;const marker={skipTransition:()=>flight.cancel()};activeTransition=marker;
+    flight.finished.catch(()=>{}).then(()=>finish(marker));return;
   }
   const transition=document.startViewTransition(apply);activeTransition=transition;
   transition.ready.then(()=>{

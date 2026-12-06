@@ -1,5 +1,15 @@
 # INTEGRATION: team-workspace
 
+## INTEGRATION: task-approval
+
+Командное задание: участник выбирает «Отправить на проверку» → review/«На проверке», круг остаётся незаполненным и задание остаётся во входящих. У тимлида появляются «Подтвердить выполнение» → done и «Вернуть в работу» → in_progress. У участника нет возможности выставить done: сервер проверяет права независимо от UI. Личные задачи завершаются владельцем без раскрытия тимлиду. Используется существующий PATCH статуса, новый API не создаётся. Контракт — backend/TEAM-INTEGRATION.md, task-approval. Проверка: test_collaboration.py и task-approval.smoke.playwright.js, синтетические аккаунты на 4192. Только локально до подтверждения Тимура.
+
+## INTEGRATION: task-activity
+
+Локальная доработка 06.12: строки задач по референсу напоминаний, раскрытие и реальные шаги, фильтры Входящие/Сегодня/Предстоящие/Все, входящие и исходящие облачка общего и личного чата. `taskRows`/`renderTasks`/`taskActivity` в `team-workspace.mjs`, токены прежнего оформления в `team-workspace.css`. Раскрытие назначенной задачи отправляет viewed; выполненный шаг, «Начать» или отправка вопроса ИИ с выбранной своей задачей — started. Выбор задачи или фокус поля сами по себе работу не начинают. Чужие действия блокирует сервер. Точный контракт: [backend](../backend/TEAM-INTEGRATION.md#task-activity--локальное-расширение-06122026).
+
+Проверка: `npx --no-install @playwright/cli -s=arcanum-activity run-code --filename services/frontend/task-activity.smoke.playwright.js` после открытия тестового сервера. Сценарий создаёт отдельные синтетические аккаунты и проект; запускать с отдельным DATA_DIR на 4192/4191. GitHub/Amvera не обновлять до подтверждения Тимура. Начало работы вне сайта автоматически не определяется.
+
 Рисование ИИ: кнопка «Нарисовать с ИИ» → intent diagram → diagram или drawing → предпросмотр → явное добавление на общую доску. Чистый модуль board-drawing.mjs нормализует ellipse/rectangle/diamond/stroke/arrow/note в существующие элементы. Рисунок сохраняется прежним атомарным /board/operations, не выдаётся за растр/фотографию или готовое исследование. Проверка: ai-drawing.smoke.playwright.js, живой DeepSeek и reload пройдены 05.12. Предпросмотр наследует палитру ARCANUM и обе темы.
 
 Входы: `personal.html`, `meeting.html`, `settings.html` → постоянная оболочка `screens.mjs` → `mountTeamWorkspace(container,{page,setDirty})` из `team-workspace.mjs`; возвращает cleanup. Стили `team-workspace.css` подключены после существующего ARCANUM-слоя на всех страницах. Маршруты зарегистрированы в существующем History API, Back/Forward, теме, стеклянном выборе меню и защите черновиков.

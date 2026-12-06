@@ -81,6 +81,9 @@ class Task(Base):
     due_at = Column(String, nullable=True)
     created_by = Column(Integer, ForeignKey("users.id"), nullable=True)
     scope = Column(String, default="team")
+    viewed_at = Column(String, nullable=True)
+    started_at = Column(String, nullable=True)
+    steps = Column(Text, default="[]")
     project = relationship("Project", back_populates="tasks")
     sprint = relationship("Sprint", back_populates="tasks")
 
