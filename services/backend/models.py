@@ -35,6 +35,7 @@ class ProjectMember(Base):
     project_id = Column(Integer, ForeignKey("projects.id"))
     user_id = Column(Integer, ForeignKey("users.id"))
     role = Column(String, default="member")
+    roles = Column(Text, nullable=True)  # Legacy role remains the first role for older clients.
 
     project = relationship("Project", back_populates="members")
     user = relationship("User", back_populates="memberships")

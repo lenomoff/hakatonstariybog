@@ -38,3 +38,11 @@ test('coach obtains role/context from authenticated storage, isolates channels a
  assert.equal((await send({projectId:1,intent:'diagram',message:'Нарисуй'})).status,502,'Text-only response is not a successful drawing');
  assert(calls.every(c=>c.method==='GET'||c.url.endsWith('/assistant-history')),'No task/board mutation from an AI response');
 });
+
+test('assignment can select an actual secondary custom role but cannot invent permissions',()=>{
+ const members=[{user_id:2,role:'design',roles:['design','role_analyst']}];
+ const reply=normalizeTeamReply({message:'Обсудите исследование',assignment:{user_id:2,role:'role_analyst',reason:'Анализ'}},{members});
+ assert.equal(reply.assignment.role,'role_analyst');
+ const forged=normalizeTeamReply({message:'Вопрос',assignment:{user_id:2,role:'teamlead'}},{members});
+ assert.equal(forged.assignment.role,'design');
+});

@@ -1,6 +1,6 @@
 """INTEGRATION: team-workspace — project roles, tasks, private chat and operation-based board."""
 import json, re, math, datetime
-from uuid import UUID
+from uuid import UUID, uuid4
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 from sqlalchemy import Column, Integer, String, Text, Boolean, UniqueConstraint, inspect, text, update, func, or_, and_, case
@@ -17,6 +17,7 @@ class ProjectSettings(Base):
     __tablename__ = 'project_settings'
     project_id = Column(Integer, primary_key=True)
     github_url = Column(String, default='')
+    custom_roles = Column(Text, default='{}')
 
 class BoardElement(Base):
     __tablename__ = 'board_elements'
@@ -57,17 +58,25 @@ class AssistantTurn(Base):
 
 def migrate(engine):
     """Only add columns to the existing tasks table; never reset user data."""
-    if 'tasks' not in inspect(engine).get_table_names():
-        return
-    found = {c['name'] for c in inspect(engine).get_columns('tasks')}
     columns = {'assignee_id':'INTEGER', 'assigned_role':"VARCHAR DEFAULT 'member'", 'due_at':'VARCHAR', 'created_by':'INTEGER', 'scope':"VARCHAR DEFAULT 'team'", 'viewed_at':'VARCHAR', 'started_at':'VARCHAR', 'steps':"TEXT DEFAULT '[]'"}
     with engine.begin() as conn:
-        for name, sql in columns.items():
-            if name not in found:
-                conn.execute(text(f'ALTER TABLE tasks ADD COLUMN {name} {sql}'))
+        for table, additions in {'tasks':columns,'project_members':{'roles':'TEXT'},'project_settings':{'custom_roles':"TEXT DEFAULT '{}'"}}.items():
+            if table not in inspect(conn).get_table_names(): continue
+            found={c['name'] for c in inspect(conn).get_columns(table)}
+            for name,sql in additions.items():
+                if name not in found: conn.execute(text(f'ALTER TABLE {table} ADD COLUMN {name} {sql}'))
 
 def now():
     return datetime.datetime.now(datetime.timezone.utc).isoformat()
+
+# INTEGRATION: team-roles — project-local catalog, legacy primary role + all roles.
+def project_roles(db, project_id):
+    settings=db.get(ProjectSettings,project_id)
+    return {**ROLES,**json.loads(settings.custom_roles or '{}')} if settings else dict(ROLES)
+
+def member_roles(row, owner=False):
+    roles=json.loads(row.roles) if row.roles else [row.role or 'member']
+    return ['teamlead',*[r for r in roles if r not in {'teamlead','owner'}]] if owner else roles
 
 def access(project_id, db, user):
     project = db.get(models.Project, project_id)
@@ -78,14 +87,14 @@ def access(project_id, db, user):
 
 def members(db, project):
     rows = db.query(models.ProjectMember,models.User).join(models.User,models.User.id==models.ProjectMember.user_id).filter(models.ProjectMember.project_id==project.id).all()
-    result = {u.id:{'user_id':u.id,'name':u.name,'username':u.username,'role':'teamlead' if u.id==project.owner_id else m.role,'owner':u.id==project.owner_id} for m,u in rows}
+    result = {u.id:{'user_id':u.id,'name':u.name,'username':u.username,'role':member_roles(m,u.id==project.owner_id)[0],'roles':member_roles(m,u.id==project.owner_id),'owner':u.id==project.owner_id} for m,u in rows}
     if project.owner_id and project.owner_id not in result:
         u=db.get(models.User,project.owner_id)
-        if u: result[u.id]={'user_id':u.id,'name':u.name,'username':u.username,'role':'teamlead','owner':True}
+        if u: result[u.id]={'user_id':u.id,'name':u.name,'username':u.username,'role':'teamlead','roles':['teamlead'],'owner':True}
     return list(result.values())
 
 def lead(db, project, user):
-    return project.owner_id==user.id or any(m['user_id']==user.id and m['role']=='teamlead' for m in members(db,project))
+    return project.owner_id==user.id or any(m['user_id']==user.id and 'teamlead' in m['roles'] for m in members(db,project))
 
 def require_lead(db, project, user):
     if not lead(db,project,user): raise HTTPException(403,'Это действие доступно тимлиду')
@@ -108,17 +117,44 @@ class SettingsInput(Strict):
 class MemberInput(Strict):
     username: str | None = Field(default=None,max_length=100)
     user_id: int | None = Field(default=None,gt=0)
-    role: str = 'member'
-    @field_validator('role')
+    role: str | None = None
+    roles: list[str] | None = Field(default=None,min_length=1,max_length=20)
+
+class RoleInput(Strict):
+    name: str = Field(min_length=1,max_length=60)
+    @field_validator('name')
     @classmethod
-    def role_valid(cls,value):
-        if value not in ROLES: raise ValueError('Неизвестная роль')
-        return value
+    def role_name(cls,v):
+        v=' '.join(v.split())
+        if not v: raise ValueError('Укажите название роли')
+        return v
+
+@router.post('/roles')
+def create_role(project_id:int,data:RoleInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    require_lead(db,access(project_id,db,user),user)
+    row=db.get(ProjectSettings,project_id)
+    existing=row is not None
+    row=row or ProjectSettings(project_id=project_id)
+    prior=row.custom_roles
+    custom=json.loads(row.custom_roles or '{}')
+    if any(label.casefold()==data.name.casefold() for label in {**ROLES,**custom}.values()): raise HTTPException(409,'Такая роль уже есть')
+    if len(custom)>=30: raise HTTPException(422,'В проекте уже 30 собственных ролей')
+    role_id='role_'+uuid4().hex;custom[role_id]=data.name;encoded=json.dumps(custom,ensure_ascii=False)
+    if existing:
+        # Do not lose another leader's newly-created role between read and write.
+        changed=db.query(ProjectSettings).filter(ProjectSettings.project_id==project_id,ProjectSettings.custom_roles==prior).update({'custom_roles':encoded},synchronize_session=False)
+        if changed!=1: db.rollback();raise HTTPException(409,'Список ролей изменился. Повторите создание')
+    else:
+        row.custom_roles=encoded;db.add(row)
+    try: db.commit()
+    except IntegrityError:
+        db.rollback();raise HTTPException(409,'Настройки изменились. Повторите создание роли')
+    return {'id':role_id,'name':data.name,'roles':{**ROLES,**custom}}
 
 @router.get('/settings')
 def settings(project_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
     p=access(project_id,db,user);s=db.get(ProjectSettings,project_id)
-    return {'github_url':s.github_url if s else '', 'can_manage':lead(db,p,user),'roles':ROLES}
+    return {'github_url':s.github_url if s else '', 'can_manage':lead(db,p,user),'roles':project_roles(db,project_id)}
 
 @router.put('/settings')
 def save_settings(project_id:int,data:SettingsInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
@@ -136,11 +172,15 @@ def add_member(project_id:int,data:MemberInput,db:Session=Depends(get_db),user:m
     project=access(project_id,db,user);require_lead(db,project,user)
     target=db.get(models.User,data.user_id) if data.user_id else db.query(models.User).filter_by(username=data.username).first()
     if not target: raise HTTPException(404,'Пользователь не найден. Ему нужно зарегистрироваться на этом сервере')
-    if target.id==project.owner_id and data.role!='teamlead': raise HTTPException(422,'Владелец проекта остаётся тимлидом')
+    if data.role is not None and data.roles is not None: raise HTTPException(422,'Передайте role или roles')
+    roles=data.roles if data.roles is not None else [data.role or 'member']
+    if len(set(roles))!=len(roles) or any(r not in project_roles(db,project_id) for r in roles): raise HTTPException(422,'Неизвестные или повторяющиеся роли')
+    if target.id==project.owner_id and 'teamlead' not in roles: raise HTTPException(422,'Владелец проекта остаётся тимлидом')
+    if target.id==project.owner_id: roles=['teamlead',*[r for r in roles if r!='teamlead']]
     row=db.query(models.ProjectMember).filter_by(project_id=project_id,user_id=target.id).first()
     if not row: row=models.ProjectMember(project_id=project_id,user_id=target.id);db.add(row)
-    row.role=data.role;db.commit()
-    return {'status':'saved','user_id':target.id,'role':data.role}
+    row.role=roles[0];row.roles=json.dumps(roles);db.commit()
+    return {'status':'saved','user_id':target.id,'role':row.role,'roles':roles}
 
 class TaskInput(Strict):
     title: str = Field(min_length=1,max_length=200)
@@ -220,6 +260,37 @@ def update_task(project_id:int,task_id:int,data:TaskStatus,db:Session=Depends(ge
         db.flush()  # Session disables autoflush; activity must see the explicit new status.
         record_activity(db,t,True)
     db.commit();db.refresh(t);return task_json(t)
+
+# INTEGRATION: task-management — leader edits/deletes, private tasks stay private.
+def managed_task(project_id,task_id,db,user):
+    project=access(project_id,db,user);require_lead(db,project,user)
+    task=db.get(models.Task,task_id)
+    if not task or task.project_id!=project_id: raise HTTPException(404,'Задача не найдена')
+    if task.scope=='personal' and task.assignee_id!=user.id: raise HTTPException(403,'Личная задача другого участника')
+    return project,task
+
+@router.put('/tasks/{task_id}')
+def edit_task(project_id:int,task_id:int,data:TaskInput,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    project,task=managed_task(project_id,task_id,db,user)
+    if data.scope!=(task.scope or 'team'): raise HTTPException(422,'Список задачи нельзя изменить')
+    assignee=user.id if data.scope=='personal' else data.assignee_id
+    if assignee and assignee not in member_ids(db,project): raise HTTPException(422,'Исполнитель не входит в команду')
+    if data.sprint_id is not None:
+        sprint=db.get(models.Sprint,data.sprint_id)
+        if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
+    if assignee!=task.assignee_id:
+        task.viewed_at=None;task.started_at=None;task.status='todo'
+    prior={}
+    for step in json.loads(task.steps or '[]'): prior.setdefault(step['title'],[]).append(step['done'])
+    task.steps=json.dumps([{'title':s,'done':prior[s].pop(0) if prior.get(s) else False} for s in data.steps])
+    task.title=data.title;task.description=data.description;task.due_at=data.due_at
+    task.assignee_id=assignee;task.assigned_role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member');task.sprint_id=data.sprint_id
+    db.commit();db.refresh(task);return task_json(task)
+
+@router.delete('/tasks/{task_id}')
+def delete_task(project_id:int,task_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    _,task=managed_task(project_id,task_id,db,user)
+    db.delete(task);db.commit();return {'status':'deleted','id':task_id}
 
 # INTEGRATION: task-activity — explicit assignee actions, never a polling side effect.
 def assigned_task(project_id,task_id,db,user):
@@ -364,7 +435,7 @@ def state(project_id:int,after:int=Query(default=-1,ge=-1),recipient_id:int|None
     else:
         elements=[json.loads(r.payload) for r in db.query(BoardOperation).filter(BoardOperation.project_id==project_id,BoardOperation.id>after,BoardOperation.id<=cursor).order_by(BoardOperation.id).all()]
     s=db.get(ProjectSettings,project_id)
-    return {'project_id':project_id,'me':user.id,'can_manage':lead(db,p,user),'members':members(db,p),'roles':ROLES,'github_url':s.github_url if s else '', 'tasks':tasks(db,project_id,user),'messages':messages(db,project_id,user,recipient_id),'board':elements,'cursor':cursor}
+    return {'project_id':project_id,'me':user.id,'can_manage':lead(db,p,user),'members':members(db,p),'roles':project_roles(db,project_id),'github_url':s.github_url if s else '', 'tasks':tasks(db,project_id,user),'messages':messages(db,project_id,user,recipient_id),'board':elements,'cursor':cursor}
 
 class TurnInput(Strict):
     intent: str = Field(max_length=30)

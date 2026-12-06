@@ -104,6 +104,51 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(self.client.patch(url,headers=self.headers['lead'],json={'status':'done'}).json()['status'],'done')
         private=self.client.post(base,headers=self.headers['designer'],json={'title':'Private QA','scope':'personal'}).json()
         self.assertEqual(self.client.patch(base+f"/{private['id']}",headers=self.headers['designer'],json={'status':'done'}).json()['status'],'done')
+    def test_custom_multiple_roles_and_authorization(self):
+        p=self.project();url=f'/projects/{p}';lead=self.headers['lead'];member=self.headers['designer']
+        self.assertEqual(self.client.post(url+'/roles',headers=member,json={'name':'Аналитик'}).status_code,403)
+        custom=self.client.post(url+'/roles',headers=lead,json={'name':'  Аналитик  '});self.assertEqual(custom.status_code,200);rid=custom.json()['id']
+        self.assertEqual(self.client.post(url+'/roles',headers=lead,json={'name':'Редактор'}).status_code,200)
+        self.assertIn(rid,self.state(p).json()['roles'],'Adding a role keeps the existing catalog')
+        self.assertEqual(self.client.post(url+'/roles',headers=lead,json={'name':'аналитик'}).status_code,409)
+        self.assertEqual(self.client.post(url+'/roles',headers=lead,json={'name':'  '}).status_code,422)
+        self.assertEqual(self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['designer'],'roles':['design',rid]}).status_code,200)
+        me=next(m for m in self.state(p,'designer').json()['members'] if m['user_id']==self.ids['designer'])
+        self.assertEqual(me['roles'],['design',rid]);self.assertEqual(me['role'],'design');self.assertFalse(self.state(p,'designer').json()['can_manage'])
+        self.assertEqual(self.client.post(url+'/members',headers=member,json={'user_id':self.ids['designer'],'roles':['teamlead']}).status_code,403)
+        for roles in [[],['design','design'],['unknown']]:
+            self.assertEqual(self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['designer'],'roles':roles}).status_code,422)
+        self.assertEqual(self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['lead'],'roles':['design']}).status_code,422)
+        self.assertEqual(self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['lead'],'roles':['teamlead',rid]}).status_code,200)
+        other=self.project();self.assertNotIn(rid,self.state(other).json()['roles'])
+        self.assertEqual(self.client.post(f'/projects/{other}/members',headers=lead,json={'user_id':self.ids['designer'],'roles':[rid]}).status_code,422)
+        self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['designer'],'roles':['design','teamlead']})
+        self.assertTrue(self.state(p,'designer').json()['can_manage'],'Secondary teamlead role grants management')
+        self.client.post(url+'/members',headers=lead,json={'user_id':self.ids['designer'],'role':'design'})
+        self.assertFalse(self.state(p,'designer').json()['can_manage'],'Legacy role update replaces all roles')
+
+    def test_leader_task_edit_delete_and_private_access(self):
+        p=self.project();base=f'/projects/{p}/tasks';lead=self.headers['lead'];member=self.headers['designer']
+        payload={'title':'До правки','assignee_id':self.ids['designer'],'steps':['Готовый шаг','Второй шаг']}
+        task=self.client.post(base,headers=lead,json=payload).json();url=base+f"/{task['id']}"
+        self.client.patch(url+'/steps/0',headers=member,json={'done':True})
+        edit={**payload,'title':'После правки','description':'Уточнённый результат','due_at':'2027-01-01T10:00:00Z','steps':['Второй шаг','Готовый шаг','Новый шаг']}
+        self.assertEqual(self.client.put(url,headers=member,json=edit).status_code,403)
+        self.assertEqual(self.client.delete(url,headers=member).status_code,403)
+        saved=self.client.put(url,headers=lead,json=edit);self.assertEqual(saved.status_code,200,saved.text)
+        self.assertEqual([s['done'] for s in saved.json()['steps']],[False,True,False]);self.assertEqual(saved.json()['status'],'in_progress')
+        changed=self.client.put(url,headers=lead,json={**edit,'assignee_id':self.ids['qa']}).json()
+        self.assertEqual(changed['status'],'todo');self.assertIsNone(changed['viewed_at']);self.assertIsNone(changed['started_at'])
+        self.assertEqual(self.client.put(url,headers=lead,json={**edit,'assignee_id':self.ids['outsider']}).status_code,422)
+        self.assertEqual(self.client.put(url,headers=lead,json={**edit,'scope':'personal'}).status_code,422)
+        other=self.project();self.assertEqual(self.client.delete(f"/projects/{other}/tasks/{task['id']}",headers=lead).status_code,404)
+        private=self.client.post(base,headers=member,json={'title':'Личная','scope':'personal'}).json()
+        self.assertEqual(self.client.put(base+f"/{private['id']}",headers=lead,json={'title':'Нельзя','scope':'personal'}).status_code,403)
+        self.assertEqual(self.client.delete(base+f"/{private['id']}",headers=lead).status_code,403)
+        self.assertEqual(self.client.delete(url,headers=lead).json()['status'],'deleted')
+        self.assertEqual(self.client.patch(url,headers=member,json={'status':'review'}).status_code,404)
+        self.assertFalse(any(t['id']==task['id'] for t in self.state(p).json()['tasks']))
+
     def test_board_concurrency_delta_idempotency_and_atomic_batch(self):
         p=self.project();url=f'/projects/{p}/board/operations';op={'operation_id':'op-1','element_id':'note-1','element':{'type':'note','x':10,'y':20,'text':'Обсуждаем','color':'blue'}}
         r=self.client.post(url,headers=self.headers['lead'],json={'operations':[op]});self.assertEqual(r.status_code,200,r.text)
@@ -129,11 +174,17 @@ class CollaborationTests(unittest.TestCase):
         file=Path(temp.name)/'legacy.db'
         with sqlite3.connect(file) as conn:
             conn.execute('CREATE TABLE tasks (id INTEGER PRIMARY KEY, title VARCHAR)');conn.execute("INSERT INTO tasks VALUES (1,'Keep me')")
+        with sqlite3.connect(file) as conn:
+            conn.execute('CREATE TABLE project_members (id INTEGER PRIMARY KEY, role VARCHAR)');conn.execute("INSERT INTO project_members VALUES (1,'design')")
+            conn.execute('CREATE TABLE project_settings (project_id INTEGER PRIMARY KEY, github_url VARCHAR)');conn.execute("INSERT INTO project_settings VALUES (1,'https://github.com/x/y')")
         legacy=create_engine('sqlite:///'+file.as_posix());migrate(legacy);migrate(legacy)
         self.assertIn('assignee_id',[c['name'] for c in inspect(legacy).get_columns('tasks')])
         self.assertTrue({'viewed_at','started_at','steps'}.issubset({c['name'] for c in inspect(legacy).get_columns('tasks')}))
         with sqlite3.connect(file) as conn:self.assertEqual(conn.execute('SELECT viewed_at,started_at,steps FROM tasks WHERE id=1').fetchone(),(None,None,'[]'))
         with sqlite3.connect(file) as conn:self.assertEqual(conn.execute('SELECT title FROM tasks WHERE id=1').fetchone()[0],'Keep me')
+        with sqlite3.connect(file) as conn:
+            self.assertEqual(conn.execute('SELECT role,roles FROM project_members WHERE id=1').fetchone(),('design',None))
+            self.assertEqual(conn.execute('SELECT custom_roles FROM project_settings WHERE project_id=1').fetchone(),('{}',))
         legacy.dispose()
 
 if __name__=='__main__':unittest.main()
