@@ -136,38 +136,47 @@ function asStringArray(v, field) {
 // Keep ONLY known keys; drop anything that could mutate project data. No artifacts.
 export function normalizeMentorOutput(raw, { mode, provider, generatedAt }) {
   if (!isPlainObject(raw)) throw new HttpError(502, 'LLM_INVALID_OUTPUT', 'Модель вернула не JSON-объект.');
+  
+  // New: always apply asStringArray first (validates types, converts to string, applies itemLength limit)
+  const questions = asStringArray(raw.questions, 'questions');
+  const feedback = asStringArray(raw.feedback, 'feedback');
+  const limits = asStringArray(raw.limits, 'limits');
+  
   const message = typeof raw.message === 'string' ? raw.message.trim() : '';
   if (!message) throw new HttpError(502, 'LLM_INVALID_OUTPUT', 'Модель вернула пустое сообщение.');
   const suggestedNextStep = typeof raw.suggestedNextStep === 'string' ? raw.suggestedNextStep.slice(0, LIMITS.itemLength) : '';
   
-  // New: concise mode filtering
-  let messageLength = message.slice(0, LIMITS.itemLength * 4);
+  // New: concise mode filtering (applied after asStringArray)
   const isConcise = process.env.MENTOR_CONCISE === '1'
+  let finalMessage = message.slice(0, LIMITS.itemLength * 4);
   if (isConcise) {
-    // Trim questions to max 3
-    const questions = raw.questions && Array.isArray(raw.questions) ? raw.questions.slice(0, 3) : [];
-    // Trim feedback to max 2
-    const feedback = raw.feedback && Array.isArray(raw.feedback) ? raw.feedback.slice(0, 2) : [];
-    // Trim message to max 200 characters
-    messageLength = raw.message && typeof raw.message === 'string' && raw.message.length > 200 ? raw.message.substring(0, 197) + '…' : message.slice(0, LIMITS.itemLength * 4);
+    // Trim questions to max 3 (after they've been converted to strings and limited)
+    const conciseQuestions = questions.length > 3 ? questions.slice(0, 3) : questions;
+    // Trim feedback to max 2 (after they've been converted to strings and limited)
+    const conciseFeedback = feedback.length > 2 ? feedback.slice(0, 2) : feedback;
+    // Trim message to max 200 characters (after it's been limited to itemLength * 4)
+    if (message.length > 200) {
+      finalMessage = message.substring(0, 197) + '…';
+    }
     return {
       mode,
       provider,
-      message: messageLength,
-      questions,
-      feedback,
-      limits: asStringArray(raw.limits, 'limits'),
+      message: finalMessage,
+      questions: conciseQuestions,
+      feedback: conciseFeedback,
+      limits,
       suggestedNextStep,
       generatedAt,
     };
   }
+  // Normal mode: no concise truncation
   return {
     mode,
     provider,
     message: message.slice(0, LIMITS.itemLength * 4),
-    questions: asStringArray(raw.questions, 'questions'),
-    feedback: asStringArray(raw.feedback, 'feedback'),
-    limits: asStringArray(raw.limits, 'limits'),
+    questions,
+    feedback,
+    limits,
     suggestedNextStep,
     generatedAt,
   };
