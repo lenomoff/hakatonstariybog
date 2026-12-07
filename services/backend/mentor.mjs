@@ -139,6 +139,28 @@ export function normalizeMentorOutput(raw, { mode, provider, generatedAt }) {
   const message = typeof raw.message === 'string' ? raw.message.trim() : '';
   if (!message) throw new HttpError(502, 'LLM_INVALID_OUTPUT', 'Модель вернула пустое сообщение.');
   const suggestedNextStep = typeof raw.suggestedNextStep === 'string' ? raw.suggestedNextStep.slice(0, LIMITS.itemLength) : '';
+  
+  // New: concise mode filtering
+  let messageLength = message.slice(0, LIMITS.itemLength * 4);
+  const isConcise = process.env.MENTOR_CONCISE === '1'
+  if (isConcise) {
+    // Trim questions to max 3
+    const questions = raw.questions && Array.isArray(raw.questions) ? raw.questions.slice(0, 3) : [];
+    // Trim feedback to max 2
+    const feedback = raw.feedback && Array.isArray(raw.feedback) ? raw.feedback.slice(0, 2) : [];
+    // Trim message to max 200 characters
+    messageLength = raw.message && typeof raw.message === 'string' && raw.message.length > 200 ? raw.message.substring(0, 197) + '…' : message.slice(0, LIMITS.itemLength * 4);
+    return {
+      mode,
+      provider,
+      message: messageLength,
+      questions,
+      feedback,
+      limits: asStringArray(raw.limits, 'limits'),
+      suggestedNextStep,
+      generatedAt,
+    };
+  }
   return {
     mode,
     provider,

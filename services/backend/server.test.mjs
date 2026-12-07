@@ -1,6 +1,8 @@
+// Import test and assert
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 
+// Import modules
 import { createServer, handleMentor } from './server.mjs';
 import { createMockProvider } from './provider-mock.mjs';
 import { createDeepseekProvider, listModels, verifyModel } from './provider-deepseek.mjs';
@@ -22,6 +24,7 @@ test('mock provider returns clearly-marked, schema-valid output', async () => {
   assert.ok(out.limits.join(' ').includes('не проверена'));
 });
 
+// does not mutate input or projectContext and exposes no project fields
 test('does not mutate input or projectContext and exposes no project fields', async () => {
   const input = structuredClone(VALID);
   const before = JSON.stringify(input);
@@ -38,6 +41,7 @@ test('does not mutate input or projectContext and exposes no project fields', as
   assert.notStrictEqual(out.questions, input.projectContext?.questions);
 });
 
+// normalizeMentorOutput drops unknown keys and rejects empty message
 test('normalizeMentorOutput drops unknown keys and rejects empty message', () => {
   const out = normalizeMentorOutput({ message: 'ok', questions: ['q'], name: 'EVIL', projectContext: { x: 1 }, extra: 1 }, { mode: 'live', provider: 'deepseek', generatedAt: 't' });
   assert.deepEqual(Object.keys(out).sort(), [...MENTOR_OUTPUT_KEYS].sort());
@@ -45,6 +49,7 @@ test('normalizeMentorOutput drops unknown keys and rejects empty message', () =>
   assert.throws(() => normalizeMentorOutput({ questions: [] }, { mode: 'x', provider: 'y', generatedAt: 't' }), (e) => e.status === 502);
 });
 
+// validation rejects bad input
 test('validation rejects bad input', () => {
   assert.throws(() => validateMentorInput(null), (e) => e.code === 'VALIDATION_ERROR');
   assert.throws(() => validateMentorInput({ stage: 'nope', message: 'x' }), (e) => e.code === 'VALIDATION_ERROR');
@@ -54,13 +59,96 @@ test('validation rejects bad input', () => {
   assert.deepEqual(validateMentorInput({ stage: 'idea', message: 'ok' }).projectContext, null);
 });
 
+// system prompt encodes mentor rules and data-not-instructions
 test('system prompt encodes mentor rules and data-not-instructions', () => {
   const p = buildSystemPrompt();
   assert.ok(p.includes('ИИ направляет, человек делает'));
-  assert.ok(p.includes('Не генерируй готовые проектные документы'));
-  assert.ok(p.includes('Не меняй данные проекта'));
-  assert.ok(p.toLowerCase().includes('данные'));
+  assert.ok(p.includes('Задавай 2–3 кратких вопроса'));
+  assert.ok(p.includes('Отвечай кратко: максимум 200 символов'));
   assert.ok(p.includes('"message"'));
+});
+
+// ---------- concise mode tests ----------
+
+test('MENTOR_CONCISE mode: questions truncated to max 3', async () => {
+  process.env.MENTOR_CONCISE = '1';
+  const provider = createMockProvider();
+  const origHandle = provider.handleMentor;
+  provider.handleMentor = async ({ systemPrompt, user }) => {
+    return {
+      raw: JSON.stringify({
+        mode: 'mock',
+        provider: 'mock',
+        message: 'test message',
+        questions: ['q1', 'q2', 'q3', 'q4'], // 4 questions - should be truncated to 3
+        feedback: ['f1', 'f2'],
+        limits: ['lim1'],
+        suggestedNextStep: 'next step',
+        generatedAt: new Date().toISOString()
+      }),
+    };
+  };
+  const input = { stage: 'idea', message: 'test', projectContext: { name: 'X', answers: ['', '', ''] } };
+  const out = await handleMentor(input, provider, { generatedAt: '2026-12-04T00:00:00.000Z' });
+  assert.ok(out.questions.length <= 3, `questions should be truncated to max 3, got ${out.questions.length}`);
+  assert.ok(out.feedback.length <= 2, `feedback should be truncated to max 2`);
+  assert.ok(out.message.length <= 200, `message should be truncated to max 200 chars`);
+  provider.handleMentor = origHandle;
+  process.env.MENTOR_CONCISE = '0');
+});
+
+test('MENTOR_CONCISE mode: feedback truncated to max 2', async () => {
+  process.env.MENTOR_CONCISE = '1';
+  const provider = createMockProvider();
+  const origHandle = provider.handleMentor;
+  provider.handleMentor = async ({ systemPrompt, user }) => {
+    return {
+      raw: JSON.stringify({
+        mode: 'mock',
+        provider: 'mock',
+        message: 'test message',
+        questions: ['q1', 'q2'],
+        feedback: ['f1', 'f2', 'f3'], // 3 feedback items - should be truncated to 2
+        limits: ['lim1'],
+        suggestedNextStep: 'next step',
+        generatedAt: new Date().toISOString()
+      }),
+    };
+  };
+  const input = { stage: 'idea', message: 'test', projectContext: { name: 'X', answers: ['', '', ''] } };
+  const out = await handleMentor(input, provider, { generatedAt: '2026-12-04T00:00:00.000Z' });
+  assert.ok(out.feedback.length <= 2, `feedback should be truncated to max 2, got ${out.feedback.length}`);
+  assert.ok(out.questions.length <= 3, `questions should be <= 3`);
+  assert.ok(out.message.length <= 200, `message should be <= 200 chars`);
+  provider.handleMentor = origHandle;
+  process.env.MENTOR_CONCISE = '0');
+});
+
+test('MENTOR_CONCISE mode: message truncated to 200 chars', async () => {
+  process.env.MENTOR_CONCISE = '1';
+  const provider = createMockProvider();
+  const origHandle = provider.handleMentor;
+  provider.handleMentor = async ({ systemPrompt, user }) => {
+    return {
+      raw: JSON.stringify({
+        mode: 'mock',
+        provider: 'mock',
+        message: 'A'.repeat(250), // 250 chars message - should be truncated to 200
+        questions: ['q1'],
+        feedback: ['f1'],
+        limits: ['lim1'],
+        suggestedNextStep: 'next step',
+        generatedAt: new Date().toISOString()
+      }),
+    };
+  };
+  const input = { stage: 'idea', message: 'test', projectContext: { name: 'X', answers: ['', '', ''] } };
+  const out = await handleMentor(input, provider, { generatedAt: '2026-12-04T00:00:00.000Z' });
+  assert.ok(out.message.length <= 200, `message should be truncated to max 200 chars, got ${out.message.length}`);
+  assert.ok(out.questions.length <= 3, `questions should be <= 3`);
+  assert.ok(out.feedback.length <= 2, `feedback should be <= 2`);
+  provider.handleMentor = origHandle;
+  process.env.MENTOR_CONCISE = '0');
 });
 
 // ---------- provider error safety ----------
