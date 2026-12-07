@@ -1,5 +1,13 @@
 # mentor-llm и integrated-demo
 
+## mentor-concise — краткость обоих наставников
+
+ID: `mentor-concise`. Входы: `mentor.mjs → conciseInstructions(env), compactMentorReply(reply, env)`. Подключено в `buildSystemPrompt/normalizeMentorOutput` для `POST /api/mentor` и `handleTeamAssistant/normalizeTeamReply` для `POST /api/team-assistant` (personal, assignment, meeting, diagram). Существующие маршруты и JSON-контракты сохраняются. Ответ сначала проверяется существующими валидаторами, затем ограничиваются текстовые поля: message 200 Unicode-символов, questions 3×180, feedback 2×200, suggestedNextStep 200. Списки limits сохраняются, как и валидные assignment/diagram/drawing; генерация никогда не меняет задачи или доску. Длинный текст завершается по границе предложения/слова, при необходимости с многоточием.
+
+Подключение уже выполнено, дополнительных сервисов/миграций не нужно. `MENTOR_CONCISE=1` или отсутствие переменной включает режим, `MENTOR_CONCISE=0` отключает и промпт режима, и ограничение текста. В Amvera достаточно нового исходного пакета, если переменная не установлена в 0. Ключ остаётся серверным секретом. Параметр `env` передаётся до построения промпта и нормализации, без подмены глобального окружения.
+
+Проверка 07.12: 28 Node-тестов проходят (включая `mentor-concise.test.mjs`: оба режима, язык/правила, длинные ответы, некорректные поля, все четыре intent через HTTP и целостность схем). Пять живых запросов DeepSeek на синтетических данных: ИКР, личная задача дизайнера, отказ выдумывать интервью/Canvas, схема из 3 узлов и контрольный personal с режимом 0. До серверного ограничения personal 187 символов против 423 в контрольном запросе; это единичные ответы, не статистическая оценка. JSON схемы сохранён, публикация доски не вызывалась. UI не меняется. Статус облачного релиза фиксируется отдельно в docs/AMVERA.md после проверки.
+
 ## mentor-llm
 
 Стабильный ID: `mentor-llm`. Точка входа: `server.mjs` → `handleMentor`, вызывается через `app-server.mjs`. [Общий контракт](CONTRACT.md). Вход — stage/message/question/projectContext; выход — message/questions/feedback/limits/suggestedNextStep и происхождение mode/provider/generatedAt. Ошибки 400/413/502/503 описаны в контракте; gateway дополнительно требует Bearer и возвращает 401 без входа.

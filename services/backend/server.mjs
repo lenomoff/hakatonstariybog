@@ -21,9 +21,9 @@ export function selectProvider(env = process.env, fetchImpl = globalThis.fetch) 
   return createDeepseekProvider({ env, fetchImpl });
 }
 
-export async function handleMentor(input, provider, { generatedAt = new Date().toISOString() } = {}) {
+export async function handleMentor(input, provider, { generatedAt = new Date().toISOString(), env = process.env } = {}) {
   const validated = validateMentorInput(input); // never mutates input
-  const system = buildSystemPrompt();
+  const system = buildSystemPrompt(env);
   const user = buildUserPrompt(validated);
 
   let raw;
@@ -38,7 +38,7 @@ export async function handleMentor(input, provider, { generatedAt = new Date().t
   }
 
   const parsed = extractJson(raw); // throws HttpError 502 on invalid output
-  return normalizeMentorOutput(parsed, { mode: provider.mode, provider: provider.name, generatedAt });
+  return normalizeMentorOutput(parsed, { mode: provider.mode, provider: provider.name, generatedAt, env });
 }
 
 function corsHeaders(env = process.env) {
@@ -114,7 +114,7 @@ export function createServer({ env = process.env, fetchImpl = globalThis.fetch, 
         catch { throw new HttpError(400, 'VALIDATION_ERROR', 'Некорректный JSON в теле запроса.'); }
 
         const activeProvider = provider || selectProvider(env, fetchImpl);
-        const result = await handleMentor(body, activeProvider);
+        const result = await handleMentor(body, activeProvider, {env});
         return send(res, 200, result, env);
       }
 

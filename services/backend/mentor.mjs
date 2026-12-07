@@ -39,10 +39,36 @@ export class HttpError extends Error {
   }
 }
 
-export function buildSystemPrompt() {
+// INTEGRATION: mentor-concise — shared by project and role-aware coaches.
+export function conciseInstructions(env = process.env) {
+  return env.MENTOR_CONCISE === '0' ? '' : 'Краткий режим: message — законченное сообщение до 200 символов; questions — до 3 коротких вопросов, feedback — до 2 коротких замечаний. Весь видимый ответ — до 150 слов. Не повторяй одно и то же в разных полях. Пустые списки допустимы; не добавляй вопросы ради количества. Ограничения достоверности сохрани. Ограничения текста не относятся к структуре diagram/drawing: верни её полностью.';
+}
+
+function shortText(value, max) {
+  const chars = Array.from(value.trim());
+  if (chars.length <= max) return value.trim();
+  const head = chars.slice(0, max - 1).join('');
+  const sentence = head.match(/^[\s\S]*[.!?](?=\s|$)/u)?.[0];
+  if (sentence && sentence.length >= max / 2) return sentence;
+  const space = head.lastIndexOf(' ');
+  return (space >= max / 2 ? head.slice(0, space) : head).trimEnd() + '…';
+}
+
+// Only normalized text fields enter here; drawing/assignment contracts stay intact.
+export function compactMentorReply(reply, env = process.env) {
+  if (env.MENTOR_CONCISE === '0') return reply;
+  return {...reply, message: shortText(reply.message, 200),
+    questions: reply.questions.slice(0, 3).map(x => shortText(x, 180)),
+    feedback: reply.feedback.slice(0, 2).map(x => shortText(x, 200)),
+    ...(typeof reply.suggestedNextStep === 'string' ? {suggestedNextStep: shortText(reply.suggestedNextStep, 200)} : {}),
+  };
+}
+
+export function buildSystemPrompt(env = process.env) {
   return [
     'Ты — наставник продуктовой разработки (AI-native PDLC тренер) для студенческой команды из 5–7 человек.',
     'Отвечай на языке пользователя, кратко и по существу.',
+    conciseInstructions(env),
     'Весь ответ — не более 150 слов, максимум 3 уточняющих вопроса. Не заполняй за команду её план.',
     '',
     'Правила продукта:',
@@ -136,12 +162,12 @@ function asStringArray(v, field) {
 }
 
 // Keep ONLY known keys; drop anything that could mutate project data. No artifacts.
-export function normalizeMentorOutput(raw, { mode, provider, generatedAt }) {
+export function normalizeMentorOutput(raw, { mode, provider, generatedAt, env = process.env }) {
   if (!isPlainObject(raw)) throw new HttpError(502, 'LLM_INVALID_OUTPUT', 'Модель вернула не JSON-объект.');
   const message = typeof raw.message === 'string' ? raw.message.trim() : '';
   if (!message) throw new HttpError(502, 'LLM_INVALID_OUTPUT', 'Модель вернула пустое сообщение.');
   const suggestedNextStep = typeof raw.suggestedNextStep === 'string' ? raw.suggestedNextStep.slice(0, LIMITS.itemLength) : '';
-  return {
+  return compactMentorReply({
     mode,
     provider,
     message: message.slice(0, LIMITS.itemLength * 4),
@@ -150,7 +176,7 @@ export function normalizeMentorOutput(raw, { mode, provider, generatedAt }) {
     limits: asStringArray(raw.limits, 'limits'),
     suggestedNextStep,
     generatedAt,
-  };
+  }, env);
 }
 
 export function extractJson(text) {

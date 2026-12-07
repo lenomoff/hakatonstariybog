@@ -1,10 +1,10 @@
 // INTEGRATION: team-workspace — role-aware coaching; proposals never execute actions.
 import {selectProvider} from './server.mjs';
-import {extractJson, HttpError} from './mentor.mjs';
+import {extractJson, HttpError, conciseInstructions, compactMentorReply} from './mentor.mjs';
 import {normalizeDrawing} from '../frontend/board-drawing.mjs';
 const intents=new Set(['personal','assignment','meeting','diagram']);
 const fail=(code,message)=>{throw new HttpError(code,'TEAM_ASSISTANT_ERROR',message);};
-export function normalizeTeamReply(raw,{members=[],mode='live',provider='deepseek'}={}) {
+export function normalizeTeamReply(raw,{members=[],mode='live',provider='deepseek',env=process.env}={}) {
   if(!raw||typeof raw.message!=='string'||!raw.message.trim())fail(502,'Наставник вернул пустой ответ. Повторите запрос.');
   const result={message:raw.message.slice(0,6000),mode,provider};
   for(const key of ['questions','feedback','limits'])result[key]=Array.isArray(raw[key])?raw[key].filter(x=>typeof x==='string').slice(0,8).map(x=>x.slice(0,1500)):[];
@@ -21,7 +21,7 @@ export function normalizeTeamReply(raw,{members=[],mode='live',provider='deepsee
     result.diagram={nodes:nodes.map(n=>({id:n.id,label:n.label})),edges:edges.map(e=>({from:e.from,to:e.to}))};
   }
   if(raw.drawing){try{result.drawing=normalizeDrawing(raw.drawing);}catch{fail(502,'Некорректный рисунок ИИ. Доска не изменена.');}}
-  return result;
+  return compactMentorReply(result,env);
 }
 export async function handleTeamAssistant(req,res,{env=process.env,storageUrl,fetchImpl=fetch,provider}={}){
   const send=(status,body)=>{res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(body));};
@@ -49,7 +49,7 @@ export async function handleTeamAssistant(req,res,{env=process.env,storageUrl,fe
     const p=provider||selectProvider(env,fetchImpl);
     if(p.mode==='mock')fail(503,'Личный наставник требует живого провайдера. Мок не подставляется.');
     let output;
-    try {const response=await p.complete({system:system+drawingInstructions,user:JSON.stringify(context)});output=normalizeTeamReply(extractJson(typeof response==='string'?response:response.raw),{members:state.members,mode:p.mode,provider:p.name});if(input.intent==='diagram'&&!output.diagram&&!output.drawing)fail(502,'ИИ не вернул рисунок. Доска не изменена. Уточните, что нарисовать, и повторите запрос.');}
+    try {const response=await p.complete({system:system+drawingInstructions+' Отвечай на языке пользователя; по умолчанию по-русски. '+conciseInstructions(env),user:JSON.stringify(context)});output=normalizeTeamReply(extractJson(typeof response==='string'?response:response.raw),{members:state.members,mode:p.mode,provider:p.name,env});if(input.intent==='diagram'&&!output.diagram&&!output.drawing)fail(502,'ИИ не вернул рисунок. Доска не изменена. Уточните, что нарисовать, и повторите запрос.');}
     catch(e){if(e instanceof HttpError)throw e;fail(e.name==='LlmNotConfiguredError'?503:502,e.message||'Наставник недоступен. Ваш текст сохранён в форме.');}
     if(input.intent!=='diagram')delete output.diagram;
     if(input.intent!=='diagram')delete output.drawing;
