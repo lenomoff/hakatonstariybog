@@ -55,3 +55,8 @@ body[data-team-page]:not([data-team-page=""]) main{max-width:1640px;padding:32px
 .task-editor input,.task-editor select,.task-editor textarea{width:100%;min-width:0;box-sizing:border-box}
 .task-delete{color:var(--error)}
 @media(max-width:400px){.role-options{grid-template-columns:minmax(0,1fr)}}
+
+/* INTEGRATION: telegram-notifications — existing glass surfaces and controls. */
+.telegram-settings{grid-column:1 / -1}.telegram-settings p,.team-nudge-section p{max-width:65ch;overflow-wrap:anywhere}
+.telegram-state{color:var(--accent);font-weight:600}.telegram-settings .button,.team-nudge-section .button{min-height:44px;max-width:100%;white-space:normal;text-align:center}
+#telegram-link:empty,#team-nudge-result:empty{display:none}#telegram-link{margin-top:16px}

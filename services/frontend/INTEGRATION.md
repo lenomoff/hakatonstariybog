@@ -1,5 +1,9 @@
 # project-design-screens
 
+## telegram-notifications
+
+В настройках каждого участника — подключение/отключение личного Telegram. В ЛК тимлида — «Позвать команду на сайт»; участнику кнопка не показывается. Точки входа: `team-workspace.mjs → refreshTelegram/renderTelegram/buildPersonal`, `project-api.mjs → preferredProject` выбирает доступный проект из ссылки `?project=`. API, конфигурация, проверки и ограничения: [единый контракт Telegram](../backend/TELEGRAM-INTEGRATION.md). Фикстуры smoke-теста не доказывают живую доставку.
+
 Мобильная оболочка и облегчённая смена темы: [mobile-navigation](MOBILE.md), `mobile.css` последним во всех HTML-входах. Локально, без публикации.
 
 Оформление ARCANUM от 05.12.2026: [arcanum-motion](ARCANUM-MOTION.md). Подключено последним CSS-слоем и отдельным модулем; общие контракты данных сохранены. Передача через `integration/demo`, PR #5 в `design/liquid-glass`.

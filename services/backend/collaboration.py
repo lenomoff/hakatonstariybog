@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from database import Base, get_db
 from auth import get_current_user
 import models
+from telegram_notifications import queue_assignment
 
 ROLES = {"teamlead":"Тимлид", "product":"Продукт", "design":"Дизайн", "frontend":"Frontend", "backend":"Backend", "core":"Core", "ai":"ИИ", "qa":"QA", "research":"Исследования", "member":"Участник", "mentor":"Ментор"}
 router = APIRouter(prefix="/projects/{project_id}")
@@ -236,7 +237,7 @@ def create_task(project_id:int,data:TaskInput,db:Session=Depends(get_db),user:mo
     role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member')
     row=models.Task(project_id=project_id,title=data.title,description=data.description,assignee_id=assignee,assigned_role=role,due_at=data.due_at,created_by=user.id,scope=data.scope,sprint_id=data.sprint_id)
     row.steps=json.dumps([{'title':s,'done':False} for s in data.steps])
-    db.add(row);db.commit();db.refresh(row);return task_json(row)
+    db.add(row);db.flush();queue_assignment(db,row);db.commit();db.refresh(row);return task_json(row)
 
 class TaskStatus(Strict):
     status: str
@@ -278,13 +279,15 @@ def edit_task(project_id:int,task_id:int,data:TaskInput,db:Session=Depends(get_d
     if data.sprint_id is not None:
         sprint=db.get(models.Sprint,data.sprint_id)
         if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
-    if assignee!=task.assignee_id:
+    reassigned=assignee!=task.assignee_id
+    if reassigned:
         task.viewed_at=None;task.started_at=None;task.status='todo'
     prior={}
     for step in json.loads(task.steps or '[]'): prior.setdefault(step['title'],[]).append(step['done'])
     task.steps=json.dumps([{'title':s,'done':prior[s].pop(0) if prior.get(s) else False} for s in data.steps])
     task.title=data.title;task.description=data.description;task.due_at=data.due_at
     task.assignee_id=assignee;task.assigned_role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member');task.sprint_id=data.sprint_id
+    if reassigned: queue_assignment(db,task,actor_id=user.id)
     db.commit();db.refresh(task);return task_json(task)
 
 @router.delete('/tasks/{task_id}')

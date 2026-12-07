@@ -11,6 +11,7 @@ export const TEAM_ROUTES=['personal.html','meeting.html','settings.html'];
 export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
  let disposed=false,state,recipient=null,cursor=-1,polling=false,timer,selectedTask=null,taskView='mine',lastMessages='',lastMembers='',aiOutput,aiIntent='personal',selectedElement=null,tool='select',color='blue',drag=null,view=[0,0,1100,760];
  const elements=new Map(),dirtyForms=new Set(),channelDrafts=new Map(),ownElements=[];let pendingBoardOps=null,noticeTimer,editingTask=null,taskPeriod='inbox';const openTasks=new Set();
+ let telegram,lastTelegramCheck=0,telegramBusy=false;
  const projectId=connection.projectId,userId=connection.user?.id;
  const $=s=>container.querySelector(s);
  const valid=()=>!disposed&&connection.projectId===projectId&&connection.user?.id===userId;
@@ -34,6 +35,7 @@ export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
    const next=await api('/collaboration/state?after='+cursor+(recipient?`&recipient_id=${recipient}`:''));if(!valid()||requestedRecipient!==recipient)return;
    state=next;applyOps(next.board);cursor=next.cursor;
    if(initial)build();
+   refreshTelegram();
    renderTasks();renderMembers();renderGithub();renderMessages();if(!drag&&(initial||next.board.length))renderBoard();
    $('#team-sync').textContent='Синхронизировано';$('#team-sync').classList.remove('error');
   }catch(e){if(valid()){$('#team-sync').textContent='Нет связи · повторяем';$('#team-sync').classList.add('error');notice(e.message,true);}}
@@ -54,6 +56,25 @@ export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
    $('#role-create-form').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{await api('/roles',{method:'POST',body:{name:$('#role-name').value.trim()}});$('#role-name').value='';clean('role-create-form');lastMembers='';await refreshNow();notice('Роль создана — теперь её можно назначить');});};
   }
   renderGithub();
+  $('#team-body .settings-layout').insertAdjacentHTML('beforeend',`<section class="team-section telegram-settings"><h2>Telegram</h2><p class="team-muted">Новые задания, напоминания за сутки и за час до дедлайна, приглашения тимлида.</p><div id="telegram-controls" aria-live="polite">Проверяем подключение…</div></section>`);
+  renderTelegram();
+ }
+ // INTEGRATION: telegram-notifications — private opt-in binding; leader-only nudge.
+ async function refreshTelegram(force=false){
+  if(telegramBusy||(!force&&Date.now()-lastTelegramCheck<10000))return;
+  telegramBusy=true;lastTelegramCheck=Date.now();
+  try{const next=await storageRequest('/telegram/status');if(!valid())return;const changed=JSON.stringify(next)!==JSON.stringify(telegram);telegram=next;if(changed)renderTelegram();}
+  catch{if(valid()&&!telegram){const controls=$('#telegram-controls');if(controls)controls.textContent='Не удалось проверить Telegram. Повторим автоматически.';}}
+  finally{telegramBusy=false;}
+ }
+ function renderTelegram(){
+  const controls=$('#telegram-controls'),nudge=$('#team-nudge');
+  if(nudge)nudge.disabled=!telegram?.available;
+  const hint=$('#team-nudge-hint');if(hint)hint.textContent=telegram?.available?'Получат участники, подключившие Telegram. Повторный призыв — через 5 минут.':'Сначала подключите Telegram-бота в настройках.';
+  if(!controls||!telegram)return;
+  controls.innerHTML=telegram.connected?'<p class="telegram-state">Telegram подключён</p><p class="team-muted">Уведомления приходят в личный чат с ботом. Отключение остановит новые сообщения.</p><button type="button" class="button secondary" id="telegram-disconnect">Отключить Telegram</button>':`<p class="team-muted">${telegram.available?'Нажмите кнопку, откройте бота и выберите «Запустить». Ссылка действует 10 минут.':'Бот пока недоступен. Тимлид завершает подключение; обновлять страницу не нужно.'}</p><button type="button" class="button secondary" id="telegram-connect" ${telegram.available?'':'disabled'}>Подключить Telegram</button><div id="telegram-link"></div>`;
+  if($('#telegram-connect'))$('#telegram-connect').onclick=e=>action(e.currentTarget,async()=>{const result=await storageRequest('/telegram/link',{method:'POST'});if(!valid())return;$('#telegram-link').innerHTML=`<a class="button primary" href="${esc(result.url)}" target="_blank" rel="noopener noreferrer">Открыть бота и нажать «Запустить»</a><p class="team-muted">После запуска статус обновится здесь автоматически.</p>`;});
+  if($('#telegram-disconnect'))$('#telegram-disconnect').onclick=e=>action(e.currentTarget,async()=>{await storageRequest('/telegram/link',{method:'DELETE'});await refreshTelegram(true);notice('Telegram отключён');});
  }
  // INTEGRATION: team-roles — checked roles are saved explicitly by the leader.
  function chosenRoles(form){return [...form.querySelectorAll('input[name="roles"]:checked')].map(i=>i.value);}
@@ -86,6 +107,7 @@ export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
  function buildPersonal(){
   aiIntent='personal';
   $('#team-body').innerHTML=`<div class="personal-layout"><div><section class="team-section"><div class="section-title"><h2 id="task-list-heading">Входящие</h2><span id="task-count" class="quiet"></span></div>${state.can_manage?'<div class="task-filters" role="group" aria-label="Список задач"><button class="button secondary compact" id="filter-mine" aria-pressed="true">Мои</button><button class="button secondary compact" id="filter-team" aria-pressed="false">Команда</button></div>':''}<div id="personal-tasks" class="task-list reminder-list"></div><nav class="task-periods" aria-label="Сроки задач"><button type="button" data-period="inbox" aria-pressed="true">Входящие</button><button type="button" data-period="today" aria-pressed="false">Сегодня</button><button type="button" data-period="upcoming" aria-pressed="false">Предстоящие</button><button type="button" data-period="all" aria-pressed="false">Все</button></nav><p class="activity-hint">Просмотр отмечается при открытии задачи. Работа — при выполнении шага или вопросе ИИ по задаче.</p></section><details class="task-composer team-section"><summary><span class="task-add-icon" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span>${state.can_manage?'Поставить задачу':'Добавить личную задачу'}</summary><form id="task-form" class="team-form"><label for="task-title">Что нужно сделать</label><input id="task-title" required maxlength="200" placeholder="Например, проверить вопросы для интервью"><label for="task-steps">Шаги задачи <span class="team-muted">· необязательно</span></label><textarea id="task-steps" rows="3" placeholder="Каждый шаг с новой строки" aria-describedby="task-steps-hint" maxlength="4020"></textarea><small id="task-steps-hint" class="team-muted">До 20 шагов. Исполнитель отмечает их по мере работы.</small><label for="task-description">Контекст и ожидаемый результат</label><textarea id="task-description" rows="3" maxlength="6000" placeholder="Что должен получить участник к концу работы?"></textarea><div class="form-pair"><div><label for="task-due">Дедлайн</label><input id="task-due" type="datetime-local"></div><div><label for="task-assignee">Исполнитель</label><select id="task-assignee" ${state.can_manage?'':'disabled'}></select></div></div>${state.can_manage?'<button type="button" class="button secondary" id="suggest-assignment">Обсудить задачу и исполнителя с ИИ</button>':'<p class="team-muted">Личная задача видна только вам. Задачи команды назначает тимлид.</p>'}<p class="team-muted" id="assignment-note">${state.can_manage?'Проверьте исполнителя и срок перед отправкой.':''}</p><button class="button primary" type="submit">${state.can_manage?'Отправить задачу':'Добавить в мой список'}</button></form></details></div>${aiMarkup()}</div>`;
+  if(state.can_manage){$('#team-body .personal-layout>div').insertAdjacentHTML('afterbegin','<section class="team-section team-nudge-section"><h2>Собрать команду</h2><p class="team-muted" id="team-nudge-hint">Проверяем подключение Telegram…</p><button type="button" class="button secondary" id="team-nudge" disabled>Позвать команду на сайт</button><p class="team-muted" id="team-nudge-result" role="status" aria-live="polite"></p></section>');$('#team-nudge').onclick=e=>action(e.currentTarget,async()=>{const result=await api('/telegram/nudge',{method:'POST'});if(!valid())return;$('#team-nudge-result').textContent=result.queued?`В очереди на отправку: ${result.queued}. Без подключённого Telegram: ${result.not_connected}.`:'Пока никто из участников не подключил Telegram. Попросите их сделать это в настройках.';});renderTelegram();}
   lastMembers='';renderMembers();$('#task-assignee').value=String(userId);
   $('#task-form').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{const assignee=Number($('#task-assignee').value)||null;const due=$('#task-due').value;await api('/tasks',{method:'POST',body:{title:$('#task-title').value.trim(),description:$('#task-description').value.trim(),steps:$('#task-steps').value.split('\n').map(s=>s.trim()).filter(Boolean),assignee_id:assignee,due_at:due?new Date(due).toISOString():null,scope:state.can_manage?'team':'personal'}});$('#task-form').reset();$('#task-assignee').value=String(userId);clean('task-form');notice('Задача добавлена'+(assignee?' в список исполнителя':''));await refreshNow();});};
   if($('#suggest-assignment'))$('#suggest-assignment').onclick=()=>{const title=$('#task-title').value.trim();if(!title){$('#task-title').focus();notice('Сначала опишите задачу',true);return;}$('#coach-input').value=`Помоги проверить постановку задачи и предложи участника по роли. Задача: ${title}. Контекст: ${$('#task-description').value}. Срок: ${$('#task-due').value||'не выбран'}. Объясни выбор; не выполняй задачу.`;dirtyForms.add('coach-form');updateDirty();aiIntent='assignment';$('#coach-form').requestSubmit();};

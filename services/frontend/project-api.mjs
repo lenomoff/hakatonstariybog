@@ -50,6 +50,9 @@ export async function openProject(id) {
   return project;
 }
 export function preferredProject(projects) {
+  const linkedId = new URLSearchParams(location.search).get('project');
+  const linked = projects.find(p=>String(p.id)===linkedId);
+  if(linked)return linked;
   return projects.find(p=>String(p.id)===localStorage.getItem(idKey)) || projects[0];
 }
 

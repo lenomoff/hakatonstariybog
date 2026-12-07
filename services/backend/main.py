@@ -8,10 +8,11 @@ import models, auth
 from database import engine, get_db
 
 from collaboration import router as collaboration_router, migrate
+from telegram_notifications import router as telegram_router, lifespan as telegram_lifespan
 
 migrate(engine)
 models.Base.metadata.create_all(bind=engine)
-app = FastAPI(title="PDLC Trainer - Backend API")
+app = FastAPI(title="PDLC Trainer - Backend API", lifespan=telegram_lifespan)
 
 
 def project_user(request: Request, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
@@ -188,3 +189,4 @@ def get_sprints(project_id: int, db: Session = Depends(get_db), current_user: mo
 
 # INTEGRATION: team-workspace
 app.include_router(collaboration_router)
+app.include_router(telegram_router)
