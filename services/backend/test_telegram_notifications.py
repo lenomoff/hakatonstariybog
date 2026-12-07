@@ -174,6 +174,22 @@ class TelegramTests(unittest.TestCase):
                 self.assertFalse(tg.lease(db, 'two'))
                 state = db.get(tg.TelegramWorkerState, 1); state.lease_until = 0; db.commit()
 
+    def test_deleted_or_reassigned_task_cancels_pending_events_even_if_sqlite_reuses_id(self):
+        self.bind()
+        old = self.task()
+        self.client.delete(f'/projects/{self.project}/tasks/{old["id"]}', headers=self.headers['lead'])
+        new = self.task(title='Новая задача')
+        with SessionLocal() as db:
+            items = db.query(tg.TelegramOutbox).order_by(tg.TelegramOutbox.id).all()
+            self.assertEqual(items[0].state, 'cancelled')
+            self.assertIsNone(tg.delivery(db, items[0]))
+            self.assertIn('Новая задача', tg.delivery(db, items[-1])[1])
+        route = f'/projects/{self.project}/tasks/{new["id"]}'
+        for assignee in [self.users['lead'], self.users['member']]:
+            self.assertEqual(self.client.put(route, headers=self.headers['lead'], json={'title': 'Новая задача', 'assignee_id': assignee}).status_code, 200)
+        with SessionLocal() as db:
+            self.assertEqual(db.query(tg.TelegramOutbox).filter_by(state='pending').count(), 1)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from database import Base, get_db
 from auth import get_current_user
 import models
-from telegram_notifications import queue_assignment
+from telegram_notifications import queue_assignment, cancel_task_notifications
 
 ROLES = {"teamlead":"Тимлид", "product":"Продукт", "design":"Дизайн", "frontend":"Frontend", "backend":"Backend", "core":"Core", "ai":"ИИ", "qa":"QA", "research":"Исследования", "member":"Участник", "mentor":"Ментор"}
 router = APIRouter(prefix="/projects/{project_id}")
@@ -281,6 +281,7 @@ def edit_task(project_id:int,task_id:int,data:TaskInput,db:Session=Depends(get_d
         if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
     reassigned=assignee!=task.assignee_id
     if reassigned:
+        cancel_task_notifications(db,task)
         task.viewed_at=None;task.started_at=None;task.status='todo'
     prior={}
     for step in json.loads(task.steps or '[]'): prior.setdefault(step['title'],[]).append(step['done'])
@@ -293,6 +294,7 @@ def edit_task(project_id:int,task_id:int,data:TaskInput,db:Session=Depends(get_d
 @router.delete('/tasks/{task_id}')
 def delete_task(project_id:int,task_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
     _,task=managed_task(project_id,task_id,db,user)
+    cancel_task_notifications(db,task,deleted=True)
     db.delete(task);db.commit();return {'status':'deleted','id':task_id}
 
 # INTEGRATION: task-activity — explicit assignee actions, never a polling side effect.

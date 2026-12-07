@@ -87,6 +87,18 @@ def queue_assignment(db, task, actor_id=None):
         queue(db, task.assignee_id, task.project_id, 'assignment', f'assignment:{task.id}:{uuid4()}', task)
 
 
+def cancel_task_notifications(db, task, deleted=False):
+    rows = db.query(TelegramOutbox).filter_by(project_id=task.project_id, task_id=task.id)
+    if not deleted:
+        rows = rows.filter_by(kind='assignment', state='pending')
+    for item in rows:
+        if item.state == 'pending':
+            item.state = 'cancelled'
+        if deleted:
+            # SQLite may reuse a deleted task ID; retire its deduplication keys too.
+            item.event_key += ':retired:' + str(uuid4())
+
+
 def schedule_deadlines(db, now=None):
     now = now or dt.datetime.now(dt.timezone.utc)
     for task in db.query(models.Task).filter(models.Task.status.in_(['todo', 'in_progress']), models.Task.due_at != None, models.Task.assignee_id != None):
@@ -107,6 +119,8 @@ def schedule_deadlines(db, now=None):
 
 def delivery(db, item):
     from collaboration import member_ids
+    if item.state != 'pending':
+        return None
     link = db.get(TelegramLink, item.user_id)
     project = db.get(models.Project, item.project_id)
     if not link or not link.chat_id or link.version != item.link_version or not project or item.user_id not in member_ids(db, project):
