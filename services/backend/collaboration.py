@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from database import Base, get_db
 from auth import get_current_user
 import models
-from telegram_notifications import queue_assignment, cancel_task_notifications
+from telegram_notifications import queue_assignment, queue_review, cancel_task_notifications
 
 ROLES = {"teamlead":"Тимлид", "product":"Продукт", "design":"Дизайн", "frontend":"Frontend", "backend":"Backend", "core":"Core", "ai":"ИИ", "qa":"QA", "research":"Исследования", "member":"Участник", "mentor":"Ментор"}
 router = APIRouter(prefix="/projects/{project_id}")
@@ -256,7 +256,11 @@ def update_task(project_id:int,task_id:int,data:TaskStatus,db:Session=Depends(ge
     # INTEGRATION: task-approval — a member cannot bypass the leader through the API.
     if t.scope!='personal' and data.status=='done' and not lead(db,p,user):
         raise HTTPException(403,'Выполнение подтверждает тимлид. Отправьте задачу на проверку')
-    t.status=data.status
+    if t.scope!='personal' and data.status=='review':
+        changed=db.execute(update(models.Task).where(models.Task.id==t.id,models.Task.status!='review').values(status='review')).rowcount
+        if changed: queue_review(db,t,user.id)
+    else:
+        t.status=data.status
     if user.id==t.assignee_id and data.status=='in_progress':
         db.flush()  # Session disables autoflush; activity must see the explicit new status.
         record_activity(db,t,True)

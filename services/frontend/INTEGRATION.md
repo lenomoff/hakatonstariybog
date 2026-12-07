@@ -1,5 +1,7 @@
 # project-design-screens
 
+Иконка домашнего экрана iOS/Android и PNG для Telegram: [home-screen-icons](ICONS.md). Manifest и apple-touch-icon подключены во всех восьми HTML-входах. Ссылка `?project=…&review=…` раскрывает доступную задачу команды в ЛК тимлида; права проверяются сервером.
+
 ## telegram-notifications
 
 В настройках каждого участника — подключение/отключение личного Telegram. В ЛК тимлида — «Позвать команду на сайт»; участнику кнопка не показывается. Точки входа: `team-workspace.mjs → refreshTelegram/renderTelegram/buildPersonal`, `project-api.mjs → preferredProject` выбирает доступный проект из ссылки `?project=`. API, конфигурация, проверки и ограничения: [единый контракт Telegram](../backend/TELEGRAM-INTEGRATION.md). Фикстуры smoke-теста не доказывают живую доставку.

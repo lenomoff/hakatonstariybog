@@ -190,6 +190,42 @@ class TelegramTests(unittest.TestCase):
         with SessionLocal() as db:
             self.assertEqual(db.query(tg.TelegramOutbox).filter_by(state='pending').count(), 1)
 
+    def test_review_notifies_leader_once_per_submission_and_never_completes_task(self):
+        self.bind('lead', 777)
+        task = self.task()
+        route = f'/projects/{self.project}/tasks/{task["id"]}'
+        for _ in range(3):
+            r = self.client.patch(route, headers=self.headers['member'], json={'status': 'review'})
+            self.assertEqual(r.status_code, 200, r.text)
+            self.assertEqual(r.json()['status'], 'review')
+        with SessionLocal() as db:
+            items = db.query(tg.TelegramOutbox).filter_by(kind='review').all()
+            self.assertEqual(len(items), 1)
+            self.assertEqual(items[0].user_id, self.users['lead'])
+            self.assertIn('ждёт вашей проверки', tg.delivery(db, items[0])[1])
+            self.assertTrue(tg.site_url(self.project, task['id']).endswith(f'&review={task["id"]}'))
+        self.client.patch(route, headers=self.headers['lead'], json={'status': 'in_progress'})
+        self.client.patch(route, headers=self.headers['member'], json={'status': 'review'})
+        with SessionLocal() as db:
+            self.assertEqual(db.query(tg.TelegramOutbox).filter_by(kind='review', state='pending').count(), 1)
+            self.assertEqual(db.query(tg.TelegramOutbox).filter_by(kind='review', state='cancelled').count(), 1)
+        self.client.patch(route, headers=self.headers['lead'], json={'status': 'done'})
+        with SessionLocal() as db:
+            self.assertTrue(all(tg.delivery(db, item) is None for item in db.query(tg.TelegramOutbox).filter_by(kind='review')))
+
+    def test_review_uses_actual_leaders_and_never_leaks_personal_tasks(self):
+        self.bind('lead', 777); self.bind('other', 888)
+        self.client.post(f'/projects/{self.project}/members', headers=self.headers['lead'], json={'username': 'other', 'role': 'teamlead'})
+        task = self.task()
+        self.client.patch(f'/projects/{self.project}/tasks/{task["id"]}', headers=self.headers['member'], json={'status': 'review'})
+        self.client.post(f'/projects/{self.project}/members', headers=self.headers['lead'], json={'username': 'other', 'role': 'qa'})
+        personal = self.client.post(f'/projects/{self.project}/tasks', headers=self.headers['member'], json={'title': 'Личная', 'scope': 'personal'}).json()
+        self.client.patch(f'/projects/{self.project}/tasks/{personal["id"]}', headers=self.headers['member'], json={'status': 'review'})
+        with SessionLocal() as db:
+            self.assertEqual(db.query(tg.TelegramOutbox).filter_by(kind='review').count(), 2)
+            other = db.query(tg.TelegramOutbox).filter_by(kind='review', user_id=self.users['other']).one()
+            self.assertIsNone(tg.delivery(db, other), 'revoked leader cannot receive task review details')
+
 
 if __name__ == '__main__':
     unittest.main()

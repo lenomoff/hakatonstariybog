@@ -4,6 +4,21 @@ import http from 'node:http';
 import {createAppServer} from './app-server.mjs';
 import {createMockProvider} from './provider-mock.mjs';
 
+test('all entry pages expose install icons; manifest and real PNG sizes are served correctly',async t=>{
+ const app=createAppServer();await new Promise(r=>app.listen(0,'127.0.0.1',r));
+ t.after(()=>{app.closeAllConnections();app.close();});
+ const base=`http://127.0.0.1:${app.address().port}`;
+ const r=await fetch(base+'/manifest.webmanifest');assert.equal(r.status,200);assert.ok(r.headers.get('content-type').startsWith('application/manifest+json'));
+ const manifest=await r.json();assert.equal(manifest.name,'ARCANUM');assert.equal(manifest.start_url,'/personal.html');
+ for(const size of [180,192,512]){
+  const image=await fetch(`${base}/assets/icons/arcanum-${size}.png`);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');
+  const bytes=Buffer.from(await image.arrayBuffer());assert.equal(bytes.subarray(1,4).toString(),'PNG');assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
+ }
+ for(const route of ['index','workspace','create-project','describe-idea','research-plan','personal','meeting','settings']){
+  const html=await(await fetch(`${base}/${route}.html`)).text();assert.ok(html.includes('rel="manifest"'),route);assert.ok(html.includes('rel="apple-touch-icon"'),route);assert.ok(!html.includes('href="data:,"'));
+ }
+});
+
 test('one origin serves only frontend, forwards auth, and protects mentor',async t=>{
   const storage=http.createServer((req,res)=>{
     res.setHeader('Content-Type','application/json');

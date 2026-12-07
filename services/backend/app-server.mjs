@@ -7,7 +7,7 @@ import { createServer as createMentorServer } from './server.mjs';
 import {handleTeamAssistant} from './team-assistant.mjs';
 
 const frontend = path.resolve(fileURLToPath(new URL('../frontend/', import.meta.url)));
-const types = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.mjs':'text/javascript', '.svg':'image/svg+xml' };
+const types = { '.html':'text/html', '.css':'text/css', '.js':'text/javascript', '.mjs':'text/javascript', '.svg':'image/svg+xml', '.png':'image/png', '.webmanifest':'application/manifest+json' };
 
 export function createAppServer({env = process.env, storageUrl = 'http://127.0.0.1:4181', fetchImpl = fetch, provider} = {}) {
   const mentor = createMentorServer({env, fetchImpl, provider});
@@ -43,7 +43,7 @@ export function createAppServer({env = process.env, storageUrl = 'http://127.0.0
       const filename = path.resolve(frontend, '.' + relative);
       if (!filename.startsWith(frontend + path.sep) || !types[path.extname(filename)]) return json(res, 404, {error:{message:'Не найдено.'}});
       const body = await readFile(filename);
-      res.writeHead(200, {'Content-Type':types[path.extname(filename)] + '; charset=utf-8', 'Cache-Control':'no-cache'});
+      res.writeHead(200, {'Content-Type':types[path.extname(filename)] + (path.extname(filename)==='.png'?'':'; charset=utf-8'), 'Cache-Control':'no-cache'});
       res.end(req.method === 'HEAD' ? undefined : body);
     } catch (error) {
       if (!res.headersSent) json(res, error.code === 'ENOENT' ? 404 : 503, {error:{message:'Сервис временно недоступен. Повторите попытку.'}});

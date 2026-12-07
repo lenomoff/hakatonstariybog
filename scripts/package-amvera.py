@@ -8,7 +8,7 @@ for directory in ['services/frontend','services/backend']:
     for p in (root/directory).rglob('*'):
         if not p.is_file() or '__pycache__' in p.parts or p.name.startswith('.') or 'test' in p.name or 'smoke' in p.name:
             continue
-        if p.suffix in {'.py','.mjs','.js','.html','.css','.svg','.png','.woff2','.txt','.md'}:
+        if p.suffix in {'.py','.mjs','.js','.html','.css','.svg','.png','.woff2','.txt','.md','.webmanifest'}:
             files.append(p)
 archive=out/'ARCANUM-Amvera-source.zip'
 manifest={}
@@ -26,6 +26,8 @@ with zipfile.ZipFile(archive) as z:
     assert 'services/frontend/board-drawing.mjs' in z.namelist()
     assert 'services/backend/collaboration.py' in z.namelist()
     assert 'services/backend/requirements.txt' in z.namelist()
+    assert 'services/frontend/manifest.webmanifest' in z.namelist()
+    assert 'services/frontend/assets/icons/arcanum-512.png' in z.namelist()
 digest=hashlib.sha256(archive.read_bytes()).hexdigest()
 (out/'amvera-manifest.json').write_text(json.dumps({'sha256':digest,'files':manifest},ensure_ascii=False,indent=2),encoding='utf-8')
 (out/'ARCANUM-Amvera-source.sha256.txt').write_text(digest+'  '+archive.name+'\n',encoding='utf-8')

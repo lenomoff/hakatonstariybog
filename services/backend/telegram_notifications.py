@@ -62,10 +62,10 @@ def configured():
     return bool(os.environ.get('TELEGRAM_BOT_TOKEN', '').strip())
 
 
-def site_url(project_id):
+def site_url(project_id, review_task=None):
     # One trusted deployment URL, never a URL supplied by a message/user.
     root = os.environ.get('APP_PUBLIC_URL', 'https://arcanum-lenom1.msk1.amvera.tech').rstrip('/')
-    return f'{root}/personal.html?project={project_id}'
+    return f'{root}/personal.html?project={project_id}' + (f'&review={review_task}' if review_task else '')
 
 
 def queue(db, user_id, project_id, kind, event_key, task=None, actor=''):
@@ -87,10 +87,22 @@ def queue_assignment(db, task, actor_id=None):
         queue(db, task.assignee_id, task.project_id, 'assignment', f'assignment:{task.id}:{uuid4()}', task)
 
 
+def queue_review(db, task, actor_id):
+    from collaboration import members
+    project = db.get(models.Project, task.project_id)
+    db.execute(update(TelegramOutbox).where(TelegramOutbox.project_id == task.project_id,
+        TelegramOutbox.task_id == task.id, TelegramOutbox.kind == 'review',
+        TelegramOutbox.state == 'pending').values(state='cancelled'))
+    batch = str(uuid4())
+    for member in members(db, project):
+        if 'teamlead' in member['roles'] and member['user_id'] != actor_id:
+            queue(db, member['user_id'], task.project_id, 'review', f'review:{task.id}:{batch}:{member["user_id"]}', task)
+
+
 def cancel_task_notifications(db, task, deleted=False):
     rows = db.query(TelegramOutbox).filter_by(project_id=task.project_id, task_id=task.id)
     if not deleted:
-        rows = rows.filter_by(kind='assignment', state='pending')
+        rows = rows.filter(TelegramOutbox.kind.in_(['assignment', 'review']), TelegramOutbox.state == 'pending')
     for item in rows:
         if item.state == 'pending':
             item.state = 'cancelled'
@@ -130,6 +142,13 @@ def delivery(db, item):
             return None
         return link.chat_id, f'{item.actor} просит команду зайти в ARCANUM.\nПроект: {project.title[:200]}'
     task = db.get(models.Task, item.task_id)
+    if item.kind == 'review':
+        from collaboration import lead
+        reviewer = db.get(models.User, item.user_id)
+        if not task or task.project_id != item.project_id or task.scope == 'personal' or task.status != 'review' or not reviewer or not lead(db, project, reviewer):
+            return None
+        assignee = db.get(models.User, task.assignee_id) if task.assignee_id else None
+        return link.chat_id, f'Задание сдано — ждёт вашей проверки\n{task.title[:200]}\nИсполнитель: {assignee.name[:100] if assignee else "Не назначен"}\nПроект: {project.title[:200]}'
     if not task or task.project_id != item.project_id or task.assignee_id != item.user_id or task.status not in {'todo', 'in_progress'}:
         return None
     if item.kind != 'assignment' and task.due_at != item.due_at:
@@ -279,7 +298,7 @@ async def run_worker():
                                 continue
                             chat_id, text = target
                             result = await call('sendMessage', {'chat_id': chat_id, 'text': text,
-                                'reply_markup': {'inline_keyboard': [[{'text': 'Открыть ARCANUM', 'url': site_url(item.project_id)}]]}})
+                                'reply_markup': {'inline_keyboard': [[{'text': 'Открыть ARCANUM', 'url': site_url(item.project_id, item.task_id if item.kind == 'review' else None)}]]}})
                             item.attempts += 1
                             if result.get('ok'):
                                 item.state = 'sent'
