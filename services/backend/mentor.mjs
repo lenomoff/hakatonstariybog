@@ -40,9 +40,10 @@ export class HttpError extends Error {
 }
 
 export function buildSystemPrompt() {
+  const isConcise = process.env.MENTOR_CONCISE === '1'
   return [
     'Ты — наставник продуктовой разработки (AI-native PDLC тренер) для студенческой команды из 5–7 человек.',
-    'Отвечай на языке пользователя, кратко и по существу.',
+    isConcise ? 'Отвечай кратко: максимум 200 символов для сообщения, максимум 3 вопроса, максимум 2 пункта обратной связи.' : 'Отвечай на языке пользователя, кратко и по существу.',
     '',
     'Правила продукта:',
     ...MENTOR_RULES.map((r, i) => `${i + 1}. ${r}`),
@@ -56,6 +57,8 @@ export function buildSystemPrompt() {
     '  "suggestedNextStep": string   // один предлагаемый следующий шаг ДЛЯ ЧЕЛОВЕКА; не выполняется автоматически',
     '}',
     'Никогда не добавляй поля, меняющие проект (name, idea, answers, hypotheses, questions, audience, ...). Никаких готовых артефактов.',
+    isConcise ? ' (структура JSON не меняется, обрезается только текст после генерации)' : '',
+    '.',
   ].join('\n');
 }
 
