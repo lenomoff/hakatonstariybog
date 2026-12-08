@@ -13,7 +13,7 @@ export async function storageRequest(route, {method='GET', body} = {}) {
     });
   } catch {throw Error('База недоступна. Текст остаётся в форме; попробуйте сохранить ещё раз.');}
   const data = await response.json();
-  if (!response.ok) throw Error(typeof data.detail === 'string' ? data.detail : data.error?.message || (response.status === 401 ? 'Войдите в аккаунт.' : 'Не удалось сохранить данные. Проверьте поля и повторите.'));
+  if (!response.ok) {const error=Error(typeof data.detail === 'string' ? data.detail : data.error?.message || (response.status === 401 ? 'Войдите в аккаунт.' : 'Не удалось сохранить данные. Проверьте поля и повторите.'));error.status=response.status;throw error;}
   return data;
 }
 

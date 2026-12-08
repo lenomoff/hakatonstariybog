@@ -9,6 +9,7 @@ export function mountMeetingVoice(host,{api,valid}){
  const heard=new Map();
  const alive=n=>!disposed&&valid()&&session&&n===generation;
  const status=text=>{$('#voice-status').textContent=text;};
+ const audioState=()=>{if(session&&context&&['suspended','interrupted'].includes(context.state)){for(const peer of roster)relay?.stopPeer(peer.peer_id);listen.hidden=false;status('Телефон приостановил звук. Нажмите «Включить звук».');}};
  const stateUI=()=>{joinButton.hidden=!!session;joinButton.disabled=joining;joinButton.textContent=joining?'Подключаемся…':'Войти в разговор';exit.hidden=!session&&!joining;mic.hidden=!session;mic.setAttribute('aria-pressed',String(!muted));mic.querySelector('span').textContent=muted?'Включить микрофон':'Выключить микрофон';};
  function meter(id,media){
   if(!context||meters.has(id))return;
@@ -41,7 +42,7 @@ export function mountMeetingVoice(host,{api,valid}){
   relay?.stop();relay=null;relaying=false;relayStarting=false;audioBusy=false;audioCursor=0;failures=0;heard.clear();
   for(const id of [...links.keys()])closePeer(id);
   for(const m of meters.values()){m.source.disconnect();m.analyser.disconnect();}meters.clear();
-  context?.close().catch(()=>{});context=null;roster=[];cursor=0;muted=true;listen.hidden=true;draw();stateUI();status(message);
+  if(context)context.onstatechange=null;context?.close().catch(()=>{});context=null;roster=[];cursor=0;muted=true;listen.hidden=true;draw();stateUI();status(message);
   if(old)api('/voice/'+old.peer_id,{method:'DELETE'}).catch(()=>{});
  }
  async function send(to,data,n){if(alive(n))await api('/voice/'+session.peer_id+'/signals',{method:'POST',body:{to,...data}});}
@@ -97,18 +98,19 @@ export function mountMeetingVoice(host,{api,valid}){
     peerConnection(peer.peer_id,n);if(session.peer_id<peer.peer_id)offer(peer.peer_id,n).catch(()=>problem(n));
    }
    if(!relaying)for(const message of data.signals){if(!alive(n))return;try{await signal(message,n);}catch{problem(n);}if(!alive(n))return;cursor=message.id;if(relayStarting||relaying)break;}
-   if(relaying){for(const packet of data.audio||[])if(packet.id>audioCursor){if(roster.some(p=>p.peer_id===packet.from&&!p.muted))relay?.play(packet.from,packet.pcm);audioCursor=packet.id;}if(context.state==='suspended')listen.hidden=false;}
+   if(relaying){for(const packet of data.audio||[])if(packet.id>audioCursor){if(context.state==='running'&&roster.some(p=>p.peer_id===packet.from&&!p.muted))relay?.play(packet.from,packet.pcm);audioCursor=packet.id;}}audioState();
    for(const link of links.values())if((link.pc.connectionState!=='connected'&&Date.now()-link.started>12000)||(link.disconnected&&Date.now()-link.disconnected>3000))problem(n);
    if(alive(n)){draw();timer=setTimeout(()=>poll(n),relaying?250:session.poll_ms);}
-  }catch{if(alive(n)){if(++failures>=3)leave('Сервер разговора недоступен. Войдите снова.');else{status('Проверяем связь с сервером…');timer=setTimeout(()=>poll(n),900);}}}
+  }catch(error){if(alive(n)){if([401,403,410].includes(error.status))leave(error.message);else if(++failures>=3)leave('Сервер разговора недоступен. Войдите снова.');else{status('Проверяем связь с сервером…');timer=setTimeout(()=>poll(n),900);}}}
  }
  joinButton.onclick=async()=>{
   if(joining||session||disposed)return;
-  if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia||!window.RTCPeerConnection){status('Для звонка откройте сайт по HTTPS в современном браузере.');return;}
+  if(!window.isSecureContext){status('Для звонка откройте сайт по HTTPS.');return;}
+  if(!navigator.mediaDevices?.getUserMedia||!window.AudioContext){status('В этом браузере недоступны микрофон и звук. Откройте сайт в Safari или Chrome.');return;}
   const n=++generation;joining=true;stateUI();status('Разрешите доступ к микрофону.');
   let acquired,joined;
   try{
-   context=new AudioContext();await context.resume();
+   context=new AudioContext();context.onstatechange=audioState;await context.resume();
    acquired=await navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true},video:false});
    acquired.getTracks().forEach(t=>t.enabled=false);
    if(disposed||!valid()||n!==generation){acquired.getTracks().forEach(t=>t.stop());return;}
@@ -116,7 +118,7 @@ export function mountMeetingVoice(host,{api,valid}){
    if(disposed||!valid()||n!==generation){acquired.getTracks().forEach(t=>t.stop());api('/voice/'+joined.peer_id,{method:'DELETE'}).catch(()=>{});return;}
    session=joined;roster=joined.peers;joining=false;stateUI();draw();meter(session.peer_id,stream);status('Вы в разговоре. Микрофон выключен.');
    stream.getTracks().forEach(t=>t.addEventListener('ended',()=>{if(alive(n))leave('Микрофон отключён. Проверьте устройство и войдите снова.');}));
-   speaking(n);if(joined.relay)await startRelay(n,false);if(alive(n))poll(n);
+   speaking(n);if(joined.relay||!window.RTCPeerConnection)await startRelay(n,!joined.relay);if(alive(n))poll(n);
   }catch(e){if(n===generation&&!disposed)leave(e.name==='NotAllowedError'?'Доступ к микрофону запрещён. Разрешите его в браузере и войдите снова.':e.name==='NotFoundError'?'Микрофон не найден. Подключите устройство и повторите.':e.name==='NotReadableError'?'Микрофон занят другим приложением. Освободите его и повторите.':e.message||'Не удалось начать разговор. Повторите вход.');}
  };
  mic.onclick=async()=>{
@@ -125,8 +127,9 @@ export function mountMeetingVoice(host,{api,valid}){
   try{await api('/voice/'+session.peer_id,{method:'PATCH',body:{muted:next}});if(!alive(n))return;muted=next;stream.getTracks().forEach(t=>t.enabled=!muted);roster.find(p=>p.peer_id===session.peer_id).muted=muted;stateUI();draw();status(muted?'Микрофон выключен. Вы слышите команду.':'Микрофон включён. Команда вас слышит.');}
   catch{if(alive(n))leave('Не удалось переключить микрофон. Войдите снова.');}finally{mic.disabled=false;}
  };
- listen.onclick=async()=>{try{await context?.resume();await Promise.all([...links.values()].map(l=>l.audio.play()));listen.hidden=true;}catch{status('Браузер блокирует звук. Проверьте разрешения сайта и нажмите «Включить звук» снова.');}};
+ listen.onclick=async()=>{const n=generation;try{await context?.resume();await Promise.all([...links.values()].map(l=>l.audio.play()));if(!alive(n))return;if(context.state!=='running'){audioState();return;}listen.hidden=true;status('Звук включён. '+(muted?'Микрофон выключен.':'Микрофон включён.'));}catch{if(alive(n))status('Браузер блокирует звук. Проверьте разрешения сайта и нажмите «Включить звук» снова.');}};
  exit.onclick=()=>leave();
  const onPageHide=()=>leave();window.addEventListener('pagehide',onPageHide);
- return ()=>{disposed=true;window.removeEventListener('pagehide',onPageHide);leave();};
+ const onVisible=()=>{if(!document.hidden)audioState();};document.addEventListener('visibilitychange',onVisible);
+ return ()=>{disposed=true;window.removeEventListener('pagehide',onPageHide);document.removeEventListener('visibilitychange',onVisible);leave();};
 }
