@@ -172,3 +172,58 @@ textarea::placeholder,input::placeholder{color:#73737b;opacity:1}
  .save-status{left:50%;width:max-content;max-width:calc(100vw - 32px);bottom:12px}
 }
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+/* Mentor chat: Dynamic Island below desktop; right panel on desktop. */
+.chat-mode{border:1px solid var(--line);border-radius:10px;padding:12px;margin:18px 0;min-width:0}
+.chat-mode legend{font-size:12px;font-weight:600;padding:0 5px;color:var(--muted)}
+.chat-mode-options{display:grid;gap:8px;margin-top:7px}
+.chat-mode-option{display:flex;align-items:flex-start;gap:9px;margin:0;padding:9px;border-radius:7px;background:#f7f5f9;cursor:pointer;font-size:12px;font-weight:500;min-width:0}
+.chat-mode-option:has(input:checked){background:var(--tint);color:#493693}
+.chat-mode-option input{display:block;width:16px;height:16px;min-height:16px;margin:2px 0 0;padding:0;flex:none}
+.chat-mode-copy{display:block;min-width:0}
+.chat-mode-title{display:block;color:var(--ink);font-weight:600}
+.chat-mode-option small{display:block;margin-top:3px;color:var(--muted);font-size:11px;line-height:1.45;font-weight:400}
+.chat-transcript{margin-top:16px;border-top:1px solid var(--line);padding-top:12px;min-width:0}
+.chat-message{margin:0 0 14px;padding:12px;border:1px solid var(--line);border-radius:10px;background:#faf9f6;min-width:0;overflow-wrap:anywhere}
+.chat-message-author{display:block;font-size:11px;font-weight:600;color:var(--accent);margin-bottom:5px}
+.chat-message p{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.65;font-size:13px;color:var(--ink);margin:0}
+.chat-message small{display:block;margin-top:8px;color:var(--muted);font-size:11px}
+.chat-empty{color:var(--muted);font-size:12px;line-height:1.6;padding:12px 0}
+.chat-form{margin-top:12px;display:grid;gap:9px;min-width:0}
+.chat-form textarea{min-height:88px}
+.chat-form button{justify-self:end}
+.chat-form-compact{gap:9px}.chat-form-compact textarea{min-height:86px;font-size:14px}.chat-form-compact button{width:100%;justify-self:stretch}
+.chat-form-large{margin-top:22px}.chat-form-large textarea{min-height:240px;font-size:16px;line-height:1.7;resize:vertical}
+.chat-status{margin-top:10px;font-size:11px;line-height:1.5;color:var(--muted);overflow-wrap:anywhere}.chat-status:empty{display:none}.chat-status.error{color:var(--error)}
+.mentor-chat-link{display:inline-block;margin-top:14px;line-height:1.5}.mentor-note{margin-top:12px!important;color:var(--muted);font-size:11px!important;line-height:1.5!important}
+.mentor-chat-page{max-width:980px;margin-inline:auto;min-width:0}
+.mentor-chat-page .chat-mode{padding:16px;margin:0 0 22px}.mentor-chat-page .chat-mode-options{grid-template-columns:1fr 1fr}
+.mentor-chat-page .chat-transcript-large{max-height:none;min-height:180px;margin-top:0;padding-top:18px}
+.mentor-chat-page .chat-message{padding:16px}.mentor-chat-page .chat-message p{font-size:15px;line-height:1.75}
+.connection-note{margin-top:18px;color:var(--muted);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+
+@media(max-width:1190px){
+ .app-shell{padding-top:calc(56px + env(safe-area-inset-top,0px))}
+ .work-area{grid-template-columns:minmax(0,1fr)!important}
+ .mentor{position:fixed!important;top:max(8px,env(safe-area-inset-top,0px));left:50%;right:auto;bottom:auto;z-index:60;display:block;width:min(320px,calc(100vw - 24px));max-width:calc(100vw - 24px);min-height:0;margin:0;padding:0!important;border:1px solid var(--line);border-left:0;border-top:0;border-radius:999px;background:#0b0b0f;color:#fff;box-shadow:0 10px 32px #00000030;transform:translateX(-50%);transition:width 180ms ease-out,border-radius 180ms ease-out,background 180ms ease-out}
+ .mentor.is-open{width:min(560px,calc(100vw - 24px));border-radius:26px;background:var(--surface);color:var(--ink)}
+ .mentor summary{display:flex;align-items:center;gap:9px;max-width:none!important;min-height:44px;padding:8px 13px;margin:0;list-style:none;cursor:pointer;position:relative}
+ .mentor summary::-webkit-details-marker{display:none}.mentor summary::marker{content:""}
+ .mentor summary>svg{margin-left:auto;width:14px;height:14px;transition:transform 180ms ease-out;color:currentColor}
+ .mentor details[open] summary>svg{transform:rotate(90deg)}
+ .mentor summary strong{display:block;color:inherit;font-size:13px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+ .mentor summary small{display:block;color:#c9c4d8;font-size:10px;line-height:1.3;margin-top:3px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.mentor.is-open summary small{color:var(--muted)}
+ .mentor:not(.is-open) summary small{display:none}.mentor:not(.is-open) summary strong{max-width:190px}
+ .mentor-symbol{display:grid;place-items:center;color:var(--accent);flex:none}.mentor-symbol svg{width:18px;height:18px}
+ .mentor-body{display:block!important;grid-column:auto;grid-row:auto;padding:4px 17px 17px;margin:0;border-top:1px solid var(--line);max-height:calc(100dvh - 110px);overflow:auto;overscroll-behavior:contain}
+ .mentor-body>p{grid-column:auto;margin-top:13px;color:var(--muted);font-size:12px;line-height:1.6}.mentor h2{grid-column:auto;grid-row:auto;margin-top:18px;font-size:19px}.mentor h2 br{display:none}
+ .mentor .connection-label{justify-self:start;margin-top:16px;margin-bottom:0}.mentor .mentor-prompt{margin-top:18px}.mentor .mentor-prompt p{margin-top:8px}.mentor .chat-transcript{max-height:230px;overflow:auto}.mentor .chat-status{margin-top:10px}
+ .mentor .mentor-principle{display:none}.navigation{flex-wrap:wrap;row-gap:0}
+}
+
+@media(max-width:760px){
+ .mentor{width:min(300px,calc(100vw - 20px));max-width:calc(100vw - 20px)}.mentor.is-open{width:calc(100vw - 20px);left:50%}
+ .mentor-chat-page .chat-mode-options{grid-template-columns:1fr}.mentor-chat-page .chat-form-large textarea{min-height:200px}
+ .mentor-chat-page .chat-form-large .form-footer{gap:12px}.mentor-chat-page .chat-form-large .field-help{width:100%}
+}
+@media(max-width:380px){.mentor.is-open{width:calc(100vw - 16px)}.mentor summary{padding-inline:10px}.mentor-body{padding-inline:14px}.navigation a{font-size:11px}}

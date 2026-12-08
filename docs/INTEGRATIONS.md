@@ -10,7 +10,7 @@
 
 | ID | Назначение | Якорь INTEGRATION.md | Точка входа | Зависит от | Статус |
 | --- | --- | --- | --- | --- | --- |
-| project-design-screens | Обзор, создание проекта, ручная проработка идеи и план исследования | [INTEGRATION.md](../services/frontend/INTEGRATION.md) | services/frontend/index.html → screens.mjs | sessionStorage, статический HTTP-сервер; без npm | Подготовлено к подключению; локальный путь проверен, backend/LLM отсутствуют |
+| project-design-screens | Обзор, создание проекта, ручная проработка идеи, план исследования и локальный чат с наставником; контекст `personal-project` / `common-goal`; responsive-чат в челке/notch на не-desktop, справа на desktop; отдельная вкладка для больших ответов | [INTEGRATION.md](../services/frontend/INTEGRATION.md#чат-с-наставником) | services/frontend/index.html, services/frontend/mentor-chat.html → screens.mjs (`renderModeChoice`, `sendChat`, `renderChatMessages`) | sessionStorage (`point.project.v1`, `point.mentorChat.v1`), статический HTTP-сервер; без npm; backend/LLM не передаются | Подготовлено к подключению; локальный UI-путь, responsive и длинные сообщения проверены, backend/LLM отсутствуют |
 
 ID должен совпадать с `INTEGRATION: <id>` у публичной точки входа в коде. Путь якоря оформляется относительной ссылкой на существующий файл. Точка входа включает путь и имя экспорта, маршрута или команды, а не только название папки.
 

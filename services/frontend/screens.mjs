@@ -14,13 +14,64 @@ const icons = {
  chevron:'m9 6 6 6-6 6',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research']];
+const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research'],['mentor-chat.html','Чат с наставником','book']];
 const page = location.pathname.split('/').pop() || 'index.html';
 const title = page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
 const key = 'point.project.v1';
 let project = structuredClone(sample);
 let storageError = '';
 let dirty = false;
+
+// Local chat shell. No model request is sent; a backend contract is still required.
+const chatKey = 'point.mentorChat.v1';
+const chatModes = [
+ ['personal-project','Личный проект','Контекст одного участника и его проекта'],
+ ['common-goal','Общая цель','Контекст цели и результата всей команды'],
+];
+let chatState = {mode:'personal-project',messages:[]};
+let chatStorageError = '';
+function chatModeValid(value) { return chatModes.some(([mode])=>mode===value); }
+function chatModeLabel(value) { return chatModes.find(([mode])=>mode===value)?.[1] || 'Личный проект'; }
+function renderChatMessages() {
+ if(!chatState.messages.length) return `<p class="chat-empty">Сообщений пока нет. Выберите контекст и напишите развёрнутый вопрос. Ответы модели не имитируются.</p>`;
+ return chatState.messages.map(m=>`<article class="chat-message"><span class="chat-message-author">Вы</span><p>${esc(m.text)}</p><small>${esc(chatModeLabel(m.mode))}</small></article>`).join('');
+}
+function renderChatTranscripts() { document.querySelectorAll('[data-chat-transcript]').forEach(el=>{el.innerHTML=renderChatMessages();}); }
+function renderModeChoice(name) {
+ return `<fieldset class="chat-mode"><legend>Выберите контекст</legend><div class="chat-mode-options">${chatModes.map(([value,label,hint])=>`<label class="chat-mode-option"><input type="radio" name="${name}" value="${value}" data-chat-mode ${chatState.mode===value?'checked':''}><span class="chat-mode-copy"><span class="chat-mode-title">${label}</span><small>${hint}</small></span></label>`).join('')}</div></fieldset>`;
+}
+function chatStatus(text,error=false) { const el=$('#chat-status'); if(!el)return; el.textContent=text; el.classList.toggle('error',error); }
+function saveChatState() { try { sessionStorage.setItem(chatKey,JSON.stringify(chatState)); return true; } catch { return false; } }
+function syncChatModes() { document.querySelectorAll('[data-chat-mode]').forEach(el=>{el.checked=el.value===chatState.mode;}); }
+function sendChat(form) {
+ const input=form.querySelector('[data-chat-input]');
+ const text=input.value.trim();
+ if(!text){chatStatus('Напишите сообщение перед отправкой.',true);input.focus();return;}
+ chatState.messages.push({text,mode:chatState.mode});
+ const saved=saveChatState();
+ input.value='';
+ renderChatTranscripts();
+ chatStatus(saved ? 'Сообщение добавлено в этой вкладке. Ответ модели не создан: ИИ пока не подключён.' : 'Сообщение видно в текущем просмотре, но не сохранено в хранилище вкладки.',!saved);
+ fitFields();
+}
+function bindChat() {
+ document.querySelectorAll('[data-chat-mode]').forEach(el=>el.addEventListener('change',e=>{
+   if(!chatModeValid(e.target.value))return;
+   chatState.mode=e.target.value;syncChatModes();renderChatTranscripts();
+   const saved=saveChatState();chatStatus(saved ? `Выбран контекст: ${chatModeLabel(chatState.mode)}.` : 'Выбор применён, но не сохранён в хранилище вкладки.',!saved);
+ }));
+ document.querySelectorAll('[data-chat-form]').forEach(form=>form.addEventListener('submit',e=>{e.preventDefault();sendChat(form);}));
+ const mentor=$('.mentor'); const details=$('.mentor details');
+ if(mentor&&details)details.addEventListener('toggle',()=>{mentor.classList.toggle('is-open',details.open);if(details.open)fitFields();});
+}
+try {
+ const savedChat=JSON.parse(sessionStorage.getItem(chatKey) || 'null');
+ if(savedChat){
+  if(!chatModeValid(savedChat.mode)||!Array.isArray(savedChat.messages)||!savedChat.messages.every(m=>m&&typeof m.text==='string'&&m.text.trim()&&chatModeValid(m.mode)))throw Error('format');
+  chatState=savedChat;
+ }
+} catch { chatStorageError='Не удалось прочитать чат этой вкладки. Прежняя запись не удалена; сообщения пока показаны только в текущем просмотре.'; }
+
 try {
  const saved = JSON.parse(sessionStorage.getItem(key) || 'null');
  if(saved) {
@@ -55,7 +106,7 @@ document.body.innerHTML=`
    <header class="topbar"><nav aria-label="Хлебные крошки"><a href="workspace.html">${esc(project.name)}</a>${icon('chevron')}<span>${title}</span></nav><span class="local-label">Данные в этой вкладке</span></header>
    <div class="work-area">
     <main id="content" tabindex="-1"></main>
-    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">ИИ пока не подключён</span><h2>Сначала понять,<br>потом создавать.</h2><p>Здесь тренер будет задавать вопросы и давать обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div></div></details></aside>
+    <aside class="mentor" aria-label="Чат с наставником"><details><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Чат с наставником</strong><small>Личный проект или общая цель</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">ИИ пока не подключён</span><h2>Разбираем ситуацию по шагам.</h2><p>Наставник задаёт вопросы и помогает разобраться. Материалы и решения остаются за вашей командой.</p>${renderModeChoice('mentor-mode-compact')}<div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><div class="chat-transcript chat-transcript-compact" data-chat-transcript>${renderChatMessages()}</div><form class="chat-form chat-form-compact" data-chat-form><label class="sr-only" for="mentor-chat-input-compact">Сообщение</label><textarea id="mentor-chat-input-compact" data-chat-input rows="3" maxlength="12000" placeholder="Напишите сообщение…"></textarea><button class="button primary" type="submit">Отправить ${icon('arrow')}</button></form><a class="text-link mentor-chat-link" href="mentor-chat.html">Отдельная вкладка для больших ответов</a><p class="chat-status" id="chat-status" role="status" aria-live="polite"></p><p class="mentor-note">Сообщения сохраняются в этой вкладке; модель не подключена.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div></div></details></aside>
    </div>
    <div id="save-status" class="save-status" role="status" aria-live="polite"></div>
   </div>
@@ -116,10 +167,17 @@ function research() {
  $('#research-form').onsubmit=e=>{e.preventDefault();const next=structuredClone(project);next.hypotheses=[...document.querySelectorAll('.hypothesis')].map(f=>Object.fromEntries([...f.querySelectorAll('[data-hyp]')].map(t=>[t.dataset.hyp,t.value.trim()])));next.questions=[...document.querySelectorAll('.question-row textarea')].map(t=>t.value.trim());if(next.hypotheses.some(h=>!h.text)||next.questions.some(q=>!q)){status('Заполните пустые гипотезы и вопросы или удалите их.',true);return;}next.audience=$('#audience').value.trim();save(next);};
 }
 
-if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
+function chat() {
+ $('#content').innerHTML=heading('Чат с наставником','Развёрнутый диалог отдельно от форм. Выберите личный проект или общую цель.')+`
+ <section class="mentor-chat-page" aria-labelledby="mentor-chat-heading"><h2 id="mentor-chat-heading" class="sr-only">Диалог с наставником</h2>${renderModeChoice('mentor-mode-page')}<div class="chat-transcript chat-transcript-large" data-chat-transcript>${renderChatMessages()}</div><form id="mentor-chat-form" class="chat-form chat-form-large" data-chat-form><label for="mentor-chat-input">Сообщение или материал для разбора</label><textarea id="mentor-chat-input" data-chat-input rows="10" maxlength="12000" placeholder="Можно написать развёрнутый вопрос, план или свой черновик…"></textarea><div class="form-footer"><button class="button primary" type="submit">Отправить ${icon('arrow')}</button><span class="field-help">До 12 000 знаков. Длинные ответы показываются без обрезки.</span></div></form><p class="connection-note">ИИ пока не подключён. Сообщения сохраняются в этой вкладке; ответ наставника не создаётся.</p></section>`;
+}
+
+if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else if(page==='mentor-chat.html')chat();else overview();
+bindChat();
 fitFields();
 if(storageError)status(storageError,true);
-document.addEventListener('input',e=>{if(e.target.closest('main')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
+if(chatStorageError)chatStatus(chatStorageError,true);
+document.addEventListener('input',e=>{fitFields();if(e.target.closest('main')){dirty=true;status('Есть несохранённые изменения');}});
 window.addEventListener('resize',fitFields);
 document.addEventListener('click',e=>{if(!e.target.closest('a[href]')||!dirty)return;if(!confirm('Есть несохранённый текст. Перейти без сохранения?'))e.preventDefault();else dirty=false;});
 window.addEventListener('beforeunload',e=>{if(dirty){e.preventDefault();e.returnValue='';}});
