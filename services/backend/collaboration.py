@@ -183,6 +183,19 @@ def add_member(project_id:int,data:MemberInput,db:Session=Depends(get_db),user:m
     row.role=roles[0];row.roles=json.dumps(roles);db.commit()
     return {'status':'saved','user_id':target.id,'role':row.role,'roles':roles}
 
+# INTEGRATION: team-members — revoke project membership without deleting authored work.
+@router.delete('/members/{user_id}')
+def remove_member(project_id:int,user_id:int,db:Session=Depends(get_db),user:models.User=Depends(get_current_user)):
+    project=access(project_id,db,user);require_lead(db,project,user)
+    if user_id==project.owner_id: raise HTTPException(403,'Владельца проекта удалить нельзя')
+    if user_id==user.id: raise HTTPException(403,'Нельзя удалить себя из команды')
+    row=db.query(models.ProjectMember).filter_by(project_id=project_id,user_id=user_id).first()
+    if not row: raise HTTPException(404,'Участник не найден')
+    from telegram_notifications import TelegramOutbox
+    db.query(TelegramOutbox).filter_by(project_id=project_id,user_id=user_id,state='pending').update({'state':'cancelled'})
+    db.delete(row);db.commit()
+    return {'status':'removed','user_id':user_id}
+
 class TaskInput(Strict):
     title: str = Field(min_length=1,max_length=200)
     description: str = Field(default='',max_length=6000)
