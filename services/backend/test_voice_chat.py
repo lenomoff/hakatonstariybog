@@ -94,4 +94,41 @@ class VoiceTests(unittest.TestCase):
         state=self.client.get(self.url+'/'+a,headers=self.headers['lead']).json()
         self.assertEqual([p['peer_id'] for p in state['peers']],[a])
 
+    def test_audio_relay_authorization_delivery_ack_and_mute(self):
+        import base64
+        a=self.join('lead');b=self.join('member');audio={'pcm':base64.b64encode(b'\x00\x40'*3200).decode()}
+        send=lambda:self.client.post(self.url+'/'+a+'/audio',headers=self.headers['lead'],json=audio)
+        self.assertEqual(send().status_code,403)
+        self.assertEqual(self.client.post(self.url+'/'+a+'/relay',headers=self.headers['member']).status_code,403)
+        self.assertEqual(self.client.post(self.url+'/'+a+'/relay',headers=self.headers['lead']).status_code,200)
+        self.assertTrue(self.client.get(self.url+'/'+b,headers=self.headers['member']).json()['relay'])
+        self.assertEqual(send().status_code,403)
+        self.client.patch(self.url+'/'+a,headers=self.headers['lead'],json={'muted':False})
+        self.assertEqual(send().status_code,200)
+        poll=lambda **kw:self.client.get(self.url+'/'+b,headers=self.headers['member'],params=kw).json()
+        first=poll();self.assertEqual(first['audio'][0]['from'],a);self.assertEqual(first['audio'][0]['pcm'],audio['pcm'])
+        self.assertEqual(first['audio'],poll()['audio'])
+        self.assertEqual(poll(after_audio=first['audio_cursor'])['audio'],[])
+        self.assertEqual(self.client.get(self.url+'/'+a,headers=self.headers['lead']).json()['audio'],[])
+        send();self.client.patch(self.url+'/'+a,headers=self.headers['lead'],json={'muted':True})
+        self.assertEqual(poll()['audio'],[])
+        self.client.patch(self.url+'/'+a,headers=self.headers['lead'],json={'muted':False})
+        self.assertEqual(poll()['audio'],[],'Mute must discard queued speech, even after re-enabling')
+
+    def test_audio_relay_bounds_expiry_and_departure(self):
+        import base64
+        a=self.join('lead');b=self.join('member');url=self.url+'/'+a
+        self.client.post(url+'/relay',headers=self.headers['lead'])
+        self.client.patch(url,headers=self.headers['lead'],json={'muted':False})
+        for value in ['bad!',base64.b64encode(b'x').decode(),'a'*8537]:
+            self.assertEqual(self.client.post(url+'/audio',headers=self.headers['lead'],json={'pcm':value}).status_code,422)
+        body={'pcm':base64.b64encode(b'\0\x40'*3200).decode()}
+        for _ in range(8):self.assertEqual(self.client.post(url+'/audio',headers=self.headers['lead'],json=body).status_code,200)
+        self.assertEqual(self.client.post(url+'/audio',headers=self.headers['lead'],json=body).status_code,429)
+        self.assertLessEqual(len(self.client.get(self.url+'/'+b,headers=self.headers['member']).json()['audio']),8)
+        with patch.object(voice.time,'monotonic',return_value=voice.time.monotonic()+2):
+            self.assertEqual(self.client.get(self.url+'/'+b,headers=self.headers['member']).json()['audio'],[])
+        self.client.delete(url,headers=self.headers['lead'])
+        self.assertEqual(self.client.get(self.url+'/'+b,headers=self.headers['member']).json()['audio'],[])
+
 if __name__=='__main__':unittest.main()

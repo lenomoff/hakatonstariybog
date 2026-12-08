@@ -1,5 +1,7 @@
 """INTEGRATION: meeting-voice — bounded ephemeral signaling, existing project authorization."""
 import json
+import base64
+import binascii
 import os
 import time
 from collections import deque
@@ -26,6 +28,19 @@ class Strict(BaseModel):
 
 class Mute(Strict):
     muted: bool
+
+class AudioPacket(Strict):
+    pcm: str = Field(min_length=4, max_length=8536)
+
+    @model_validator(mode='after')
+    def valid_pcm(self):
+        try:
+            data = base64.b64decode(self.pcm, validate=True)
+        except (ValueError, binascii.Error):
+            raise ValueError('Некорректный аудиопакет')
+        if not 2 <= len(data) <= 6400 or len(data) % 2:
+            raise ValueError('Нужен PCM16LE mono 16kHz, максимум 200 мс')
+        return self
 
 class Candidate(Strict):
     candidate: str = Field(max_length=4096)
@@ -98,26 +113,57 @@ def join(identity=Depends(permission)):
         if len(room) >= 7: raise HTTPException(409, 'В разговоре уже 7 участников.')
         if pid not in _rooms and len(_rooms) >= 64: raise HTTPException(503, 'Голосовые комнаты заняты. Попробуйте позже.')
         peer = str(uuid4())
-        room[peer] = {'user_id': user.id, 'name': user.name, 'muted': True, 'seen': time.monotonic(), 'signals': deque(), 'sent': deque()}
+        relay = any(r.get('relay') for r in room.values())
+        room[peer] = {'user_id': user.id, 'name': user.name, 'muted': True, 'seen': time.monotonic(), 'signals': deque(), 'sent': deque(), 'relay': relay, 'audio': deque(maxlen=8), 'audio_sent': deque()}
         _rooms[pid] = room
-        return {'peer_id': peer, 'peers': peers(room), 'ice_servers': config, 'poll_ms': 900}
+        return {'peer_id': peer, 'peers': peers(room), 'ice_servers': config, 'poll_ms': 900, 'relay': relay}
 
 @router.get('/{peer_id}')
-def poll(peer_id: UUID, after: int = Query(default=0, ge=0), identity=Depends(permission)):
+def poll(peer_id: UUID, after: int = Query(default=0, ge=0), after_audio: int = Query(default=0, ge=0), identity=Depends(permission)):
     pid, user, allowed = identity
     with _lock:
         room = room_for(pid, allowed); row = own(room, peer_id, user)
         row['seen'] = time.monotonic()
         while row['signals'] and row['signals'][0]['id'] <= after: row['signals'].popleft()
         signals = list(row['signals'])
-        return {'peers': peers(room), 'signals': signals, 'cursor': signals[-1]['id'] if signals else after}
+        while row['audio'] and (row['audio'][0]['id'] <= after_audio or time.monotonic() - row['audio'][0]['at'] > 1.5): row['audio'].popleft()
+        audio = [{k:v for k,v in a.items() if k != 'at'} for a in row['audio'] if a['from'] in room and not room[a['from']]['muted']]
+        return {'peers': peers(room), 'signals': signals, 'cursor': signals[-1]['id'] if signals else after, 'relay': row['relay'], 'audio': audio, 'audio_cursor': audio[-1]['id'] if audio else after_audio}
+
+@router.post('/{peer_id}/relay')
+def enable_relay(peer_id: UUID, identity=Depends(permission)):
+    pid, user, allowed = identity
+    with _lock:
+        room = room_for(pid, allowed); own(room, peer_id, user)
+        for row in room.values():
+            row['relay'] = True
+            row['signals'].clear()
+        return {'ok': True}
+
+@router.post('/{peer_id}/audio')
+def relay_audio(peer_id: UUID, data: AudioPacket, identity=Depends(permission)):
+    pid, user, allowed = identity
+    with _lock:
+        room = room_for(pid, allowed); row = own(room, peer_id, user)
+        if not row['relay'] or row['muted']: raise HTTPException(403, 'Микрофон выключен или резервный канал не включён')
+        now = time.monotonic()
+        while row['audio_sent'] and row['audio_sent'][0] <= now - 1: row['audio_sent'].popleft()
+        if len(row['audio_sent']) >= 8: raise HTTPException(429, 'Слишком частые аудиопакеты')
+        row['audio_sent'].append(now)
+        packet = {'id': next(_sequence), 'from': str(peer_id), 'pcm': data.pcm, 'at': now}
+        for target, receiver in room.items():
+            if target != str(peer_id): receiver['audio'].append(packet)
+        return {'ok': True}
 
 @router.patch('/{peer_id}')
 def mute(peer_id: UUID, data: Mute, identity=Depends(permission)):
     pid, user, allowed = identity
     with _lock:
-        row = own(room_for(pid, allowed), peer_id, user)
+        room = room_for(pid, allowed); row = own(room, peer_id, user)
         row['muted'] = data.muted
+        if data.muted:
+            for receiver in room.values():
+                receiver['audio'] = deque((p for p in receiver['audio'] if p['from'] != str(peer_id)), maxlen=8)
         return {'ok': True}
 
 @router.post('/{peer_id}/signals')
@@ -125,6 +171,7 @@ def signal(peer_id: UUID, data: Signal, identity=Depends(permission)):
     pid, user, allowed = identity
     with _lock:
         room = room_for(pid, allowed); row = own(room, peer_id, user)
+        if row['relay']: return {'ok': True}
         to = str(data.to)
         if to == str(peer_id) or to not in room: raise HTTPException(404, 'Участник вышел из разговора')
         now = time.monotonic()
