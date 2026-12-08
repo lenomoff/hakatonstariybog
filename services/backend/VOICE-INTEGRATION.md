@@ -1,5 +1,7 @@
 # meeting-voice — голосовой стол переговоров
 
+Обновление 09.12.2026 опубликовано: runtime GitHub `1efe6df` + `42cc12e`, Amvera `6427dc3b09daa59114fbfdaad87adc802f3762fd`, успешная сборка/запуск 1/1. Публичные файлы сверены по Git blob SHA. Внешний HTTPS API relay двух синтетических аккаунтов передал 6400 bytes без изменения, ack очистил очередь, mute блокирует отправку. Проверка настоящего iPhone остаётся открытой. Подробности и ограничение облачного browser smoke — [Amvera](../../docs/AMVERA.md). Статусы «локально/не опубликовано» ниже исторические.
+
 Опубликовано 08.12.2026: GitHub `32ca4fa954d4fef62d071e121ecc04b0d071ff41`, Amvera `3275b1975f3662c58809f2b8162b3afd3a0e4bd2`. Внешний HTTPS smoke двух Chromium-контекстов с искусственным микрофоном прошёл (85 RTP-пакетов, energy > 0, playback, mute/leave/rejoin/cleanup). Три runtime-файла frontend совпали с Git, health успешен. [Подробности и ограничения](../../docs/AMVERA.md). Статус «не опубликовано» ниже относится к предыдущей локальной проверке. TURN/разные сети и физические устройства по-прежнему не проверены.
 
 Требования C09/C11. Точка входа backend: `voice_chat.py → router`, регистрация в `main.py`. Frontend: `meeting-voice.mjs → mountMeetingVoice(host,{api,valid})`, вызов из `team-workspace.mjs → buildMeeting`; существующий CSS `team-workspace.css`.
