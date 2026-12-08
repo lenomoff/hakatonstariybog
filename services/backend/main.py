@@ -9,6 +9,7 @@ from database import engine, get_db
 
 from collaboration import router as collaboration_router, migrate
 from telegram_notifications import router as telegram_router, lifespan as telegram_lifespan
+from voice_chat import router as voice_router
 
 migrate(engine)
 models.Base.metadata.create_all(bind=engine)
@@ -190,3 +191,4 @@ def get_sprints(project_id: int, db: Session = Depends(get_db), current_user: mo
 # INTEGRATION: team-workspace
 app.include_router(collaboration_router)
 app.include_router(telegram_router)
+app.include_router(voice_router)

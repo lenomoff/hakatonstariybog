@@ -14,3 +14,5 @@ Telegram-уведомления о заданиях, дедлайнах и пр�
 `app.db` из ветки команды не переносится. Новая база создаётся в `data/pdlc.db`, секрет JWT — `data/auth-secret`; оба исключены из Git. Нет npm-зависимостей. Не запускайте прямой `server.mjs` вместо общего приложения, если нужен вход и сохранение.
 
 Проверки: `node --test services/backend/server.test.mjs services/backend/provider-output.test.mjs services/backend/app-server.test.mjs services/frontend/mentor-api.test.mjs`; `.\.venv\Scripts\python.exe -m unittest discover -s services/backend -p test_storage.py -v` из корня. Моки не доказывают работу DeepSeek; сквозной live-запрос проверяется отдельно.
+
+Голосовые переговоры: [meeting-voice](VOICE-INTEGRATION.md), `voice_chat.py → router`. Из `services/backend`: `../../.venv/Scripts/python.exe -m unittest test_voice_chat.py`. Только изолированная база теста; внешний TURN и телефоны проверяются отдельно.

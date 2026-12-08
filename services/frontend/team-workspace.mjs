@@ -1,4 +1,5 @@
 import {normalizeDrawing} from './board-drawing.mjs';
+import {mountMeetingVoice} from './meeting-voice.mjs';
 // INTEGRATION: team-workspace — persistent project API, role-based workspace and shared room.
 import {connection,storageRequest,authHeaders} from './project-api.mjs';
 const esc=(v='')=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -11,7 +12,7 @@ export const TEAM_ROUTES=['personal.html','meeting.html','settings.html'];
 export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
  let disposed=false,state,recipient=null,cursor=-1,polling=false,timer,selectedTask=null,taskView='mine',lastMessages='',lastMembers='',aiOutput,aiIntent='personal',selectedElement=null,tool='select',color='blue',drag=null,view=[0,0,1100,760];
  const elements=new Map(),dirtyForms=new Set(),channelDrafts=new Map(),ownElements=[];let pendingBoardOps=null,noticeTimer,editingTask=null,taskPeriod='inbox';const openTasks=new Set();
- let telegram,lastTelegramCheck=0,telegramBusy=false;
+ let telegram,lastTelegramCheck=0,telegramBusy=false,voiceCleanup;
  const projectId=connection.projectId,userId=connection.user?.id;
  const $=s=>container.querySelector(s);
  const valid=()=>!disposed&&connection.projectId===projectId&&connection.user?.id===userId;
@@ -19,7 +20,7 @@ export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
  const clean=form=>{dirtyForms.delete(form);updateDirty();};
  const notice=(message,error=false)=>{if(!valid())return;const el=$('#team-status');clearTimeout(noticeTimer);el.textContent=message;el.classList.toggle('error',error);if(message&&!error)noticeTimer=setTimeout(()=>{if(valid()&&el.textContent===message)el.textContent='';},4000);};
  const api=(route,options)=>storageRequest(`/projects/${projectId}`+route,options);
- const cleanup=()=>{disposed=true;clearTimeout(timer);clearTimeout(noticeTimer);document.removeEventListener('visibilitychange',onVisibility);};
+ const cleanup=()=>{disposed=true;voiceCleanup?.();clearTimeout(timer);clearTimeout(noticeTimer);document.removeEventListener('visibilitychange',onVisibility);};
  function onVisibility(){clearTimeout(timer);if(!document.hidden&&valid())refresh(!state);}
  if(!userId||!projectId){container.innerHTML=`<header class="page-heading"><div><h1>${page==='settings.html'?'Настройки':page==='meeting.html'?'Стол переговоров':'Личный кабинет'}</h1><p>Рабочее пространство связано с аккаунтом и проектом.</p></div></header><section class="team-empty"><h2>${!userId?'Войдите в аккаунт':'Выберите свой проект'}</h2><p>${!userId?'Зарегистрируйтесь или войдите, чтобы видеть свои задачи и команду.':'Откройте сохранённый проект в списке слева или создайте новый.'}</p><button class="button primary" id="team-login">${!userId?'Войти / регистрация':'Новый проект'}</button></section>`;$('#team-login').onclick=()=>!userId?document.querySelector('#account-button').click():document.querySelector('a[href="create-project.html"]').click();return cleanup;}
  container.innerHTML=`<div class="team-surface"><header class="page-heading"><div><h1>${page==='settings.html'?'Настройки проекта':page==='meeting.html'?'Стол переговоров':'Моё пространство'}</h1><p id="team-subtitle">Загружаем рабочее пространство…</p></div><span class="team-sync" id="team-sync" role="status">Подключаемся</span></header><p id="team-status" class="save-status" role="status" aria-live="polite"></p><div id="team-body"></div></div>`;
@@ -198,6 +199,7 @@ export function mountTeamWorkspace(container,{page,setDirty=()=>{}}={}){
   lastMembers='';renderMembers();wireBoard();wireAI();loadHistory();
   $('#board-ai').onclick=()=>{$('#room-ai-details').open=true;$('#coach-intent').value='diagram';aiIntent='diagram';$('#coach-input').value='Нарисуй на доске схему нашего обсуждения. Используй фигуры, стрелки и подписи. Неподтверждённые решения отметь как гипотезы.';dirtyForms.add('coach-form');updateDirty();$('#coach-input').focus();};
   $('#room-channel').onchange=()=>{channelDrafts.set(recipient,$('#message-input').value);recipient=Number($('#room-channel').value)||null;$('#message-input').value=channelDrafts.get(recipient)||'';$('#channel-privacy').textContent=recipient?'Личный чат · только вы и выбранный участник':'Общий чат · виден всей команде';lastMessages='';$('#room-messages').textContent='Загружаем сообщения…';refreshNow();};
+  const voiceHost=document.createElement('div');$('.room-discussion').prepend(voiceHost);voiceCleanup=mountMeetingVoice(voiceHost,{api,valid});
   let messageKey=uid();
   $('#message-form').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{const channel=recipient;const message=$('#message-input').value.trim();if(!message)return;await api('/messages',{method:'POST',body:{text:message,recipient_id:channel,client_id:messageKey}});messageKey=uid();channelDrafts.delete(channel);if(recipient===channel)$('#message-input').value='';if(![...channelDrafts.values()].some(Boolean))clean('message-form');await refreshNow();notice('Сообщение отправлено');});};
   $('#goal-form').onsubmit=e=>{e.preventDefault();action(e.submitter,async()=>{await api('/tasks',{method:'POST',body:{title:$('#goal-title').value.trim(),scope:'team'}});$('#goal-title').value='';clean('goal-form');await refreshNow();notice('Цель добавлена');});};
