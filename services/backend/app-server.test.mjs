@@ -14,7 +14,7 @@ test('all entry pages expose install icons; manifest and real PNG sizes are serv
   const image=await fetch(`${base}/assets/icons/arcanum-${size}.png`);assert.equal(image.status,200);assert.equal(image.headers.get('content-type'),'image/png');
   const bytes=Buffer.from(await image.arrayBuffer());assert.equal(bytes.subarray(1,4).toString(),'PNG');assert.equal(bytes.readUInt32BE(16),size);assert.equal(bytes.readUInt32BE(20),size);
  }
- for(const route of ['index','workspace','create-project','describe-idea','research-plan','personal','meeting','settings']){
+ for(const route of ['index','workspace','create-project','describe-idea','research-plan','canvas','personal','meeting','settings']){
   const html=await(await fetch(`${base}/${route}.html`)).text();assert.ok(html.includes('rel="manifest"'),route);assert.ok(html.includes('rel="apple-touch-icon"'),route);assert.ok(!html.includes('href="data:,"'));
  }
 });

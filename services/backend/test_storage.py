@@ -73,6 +73,27 @@ class StorageTests(unittest.TestCase):
         result=self.client.get(f'/projects/{project_id}/chat',headers=self.tokens['member']).json()
         self.assertEqual([x['sender'] for x in result],['user','mentor:mock'])
 
+    def test_canvas_roundtrip_partial_edit_access_and_validation(self):
+        project_id, workspace = self.create()
+        route = f'/projects/{project_id}/canvas'
+        owner, member = self.tokens['owner'], self.tokens['member']
+        self.assertEqual(self.client.get(route, headers=owner).json(), {'status':'empty','problem':'','target_audience':'','idea':'','solution':''})
+        self.assertEqual(self.client.get(route).status_code, 401)
+        self.assertEqual(self.client.post(f'/projects/{project_id}/members',headers=owner,json={'user_id':self.ids['member']}).status_code,200)
+        initial={'problem':'Проблема','target_audience':'Студенты','idea':'Идея','solution':'Прототип'}
+        self.assertEqual(self.client.post(route,headers=owner,json=initial).status_code,200)
+        self.assertEqual(self.client.get(route,headers=member).json(),initial)
+        self.assertEqual(self.client.post(route,headers=member,json={'solution':'','idea':'Уточнено'}).status_code,200)
+        expected={**initial,'idea':'Уточнено','solution':''}
+        for bad in [{'problem':None},{'problem':123},{'problem':'x'*6001},{'unknown':'x'}]:
+            self.assertEqual(self.client.post(route,headers=owner,json=bad).status_code,422)
+        self.assertEqual(self.client.get(route,headers=owner).json(),expected)
+        self.assertEqual(self.client.get(f'/projects/{project_id}/workspace',headers=owner).json(),workspace)
+        other_id,_=self.create()
+        self.assertEqual(self.client.get(f'/projects/{other_id}/canvas',headers=owner).json()['status'],'empty')
+        with TestClient(app) as fresh:
+            self.assertEqual(fresh.get(route,headers=owner).json(),expected)
+
     def test_invalid_save_preserves_previous_data(self):
         project_id,data=self.create()
         bad={**data,'answers':['not three']}
