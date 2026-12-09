@@ -1,8 +1,12 @@
+import {mountMentorChoices} from './mentor-choices.mjs';
+import {mountCanvas,stageContext} from './product-canvas.mjs';
+import {mountWorkflow,CATEGORIES} from './pdlc-workflow.mjs';
+import {isLongReply} from './mentor-island.mjs';
 import {TEAM_ROUTES, mountTeamWorkspace} from './team-workspace.mjs';
 import { sample } from './sample-project.mjs';
 import {brandMarkup, mountArcanumMotion} from './arcanum-motion.mjs';
 import { askMentor } from './mentor-api.mjs';
-import {connection, restoreAccount, signIn, signOut, listProjects, preferredProject, openProject, persistProject, chatHistory, saveChat} from './project-api.mjs';
+import {connection, storageRequest, authHeaders, restoreAccount, signIn, signOut, listProjects, preferredProject, openProject, persistProject, chatHistory, saveChat} from './project-api.mjs';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,9 +22,15 @@ const icons = {
  chevron:'m9 6 6 6-6 6',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research'],['personal.html','Личный кабинет','book'],['meeting.html','Стол переговоров','grid'],['settings.html','Настройки','grid']];
+const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Путь проекта','research'],['personal.html','Личный кабинет','book'],['meeting.html','Стол переговоров','grid'],['settings.html','Настройки','grid']];
+// INTEGRATION: workspace-navigation — one project journey, bookmarkable stage links.
+const projectStages=[['describe-idea.html','Идея и ИКР'],['research-plan.html','План исследования'],['product-path.html?stage=goals','SMARTER-цели'],['canvas.html','Canvas'],...Object.entries(CATEGORIES).filter(([k])=>k!=='goals').map(([k,v])=>['product-path.html?stage='+k,v[0]])];
+const pathPages=['describe-idea.html','research-plan.html','canvas.html','product-path.html'];
 let page = location.pathname.split('/').pop() || 'index.html';
-const pageTitle = () => page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
+let pageSearch=location.search;
+const activeCategory=()=>{const value=new URLSearchParams(pageSearch).get('stage');return Object.hasOwn(CATEGORIES,value)?value:'goals';};
+const activeStage=()=>page==='product-path.html'?'product-path.html?stage='+activeCategory():page;
+const pageTitle = () => pathPages.includes(page)?projectStages.find(([url])=>url===activeStage())?.[1]||'Путь проекта':page==='mentor-chat.html'?'Диалог с наставником':page==='create-project.html'?'Новый проект':routes.find(r=>r[0]===page)?.[1]||'Обзор';
 const title=pageTitle();
 const key = 'point.project.v1';
 let project = structuredClone(sample);
@@ -69,19 +79,26 @@ document.body.innerHTML=`
    <div class="project-switch"><span class="project-monogram">${esc(project.name.slice(0,1))}</span><div><strong>${esc(project.name)}</strong><small>${project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик'}</small></div></div>
    <button type="button" class="mobile-project-toggle button secondary compact" aria-expanded="false" aria-controls="project-account project-actions">Проект ${icon('chevron')}</button>
    <div class="account-controls" id="project-account"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
-   <nav class="navigation" aria-label="Разделы проекта">${routes.map(([url,label,i],n)=>`<a href="${url}" aria-label="${label}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span class="nav-label-full">${label}</span><span class="nav-label-mobile" aria-hidden="true">${['Обзор','Идея','Исслед.','Задачи','Доска','Настройки'][n]}</span></a>`).join('')}</nav>
-   <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Цели и Canvas</span><span>Спринты и ретроспектива</span><small>Появятся в следующих версиях</small></div>
+   <nav class="navigation" aria-label="Разделы проекта">${routes.map(([url,label,i],n)=>`<a href="${url}" aria-label="${label}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span class="nav-label-full">${label}</span><span class="nav-label-mobile" aria-hidden="true">${['Обзор','Путь','Задачи','Доска','Настройки'][n]}</span></a>`).join('')}</nav>
+
    <div class="sidebar-bottom" id="project-actions"><a href="create-project.html">${icon('plus')}Новый проект</a><p>AI-native PDLC тренер</p></div>
   </aside>
   <div class="workspace">
    <header class="topbar"><nav aria-label="Хлебные крошки"><a href="workspace.html">${esc(project.name)}</a>${icon('chevron')}<span>${title}</span></nav><span class="local-label">Сохранение в базе · по кнопке</span></header>
    <div class="work-area">
     <main id="content" tabindex="-1"></main>
-    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">Наставник · проверяем подключение</span><h2>Сначала понять,<br>потом создавать.</h2><p>Тренер задаёт вопросы и даёт обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div><div class="mentor-dialog" id="mentor-dialog"><label class="sr-only" for="mentor-input">Ваш вопрос наставнику</label><textarea id="mentor-input" rows="2" maxlength="6000" placeholder="Спросите наставника… Ответ не меняет ваши материалы."></textarea><div class="mentor-dialog-actions"><button type="button" class="button secondary compact" id="mentor-send">Спросить наставника</button></div><div id="mentor-status" class="save-status" role="status" aria-live="polite"></div><div id="mentor-reply" class="mentor-reply" hidden></div><div id="mentor-history" class="mentor-history" aria-label="Сохранённый диалог"></div><p class="mentor-note">Наставник через ваш сервер (LLM-провайдер). Задаёт вопросы, объясняет методы, даёт обратную связь. Не создаёт готовые артефакты и не меняет поля проекта. При ошибке API ваш текст и данные проекта не теряются. Режим (mock/живой) указывается в ответе; живая интеграция с DeepSeek проверяется отдельно.</p></div></div></details></aside>
+    <aside class="mentor" aria-label="Наставник проекта"><details><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Открыть диалог</small></span>${icon('chevron')}</summary><div class="mentor-body"><div class="island-toolbar"><a class="text-link" href="mentor-chat.html">Полный чат</a><button type="button" class="text-link" id="mentor-close">Свернуть</button></div><span class="connection-label">Наставник · проверяем подключение</span><h2>Сначала понять,<br>потом создавать.</h2><p>Тренер задаёт вопросы и даёт обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div><div class="mentor-dialog" id="mentor-dialog"><label for="mentor-scope">Диалог</label><select id="mentor-scope"><option value="project">Общая цель · виден команде</option><option value="personal">Личный · моя роль и задачи</option></select><label for="island-task" hidden id="island-task-label">Задача</label><select id="island-task" hidden><option value="">Моя роль и задачи</option></select><label for="mentor-stage">Контекст вопроса</label><select id="mentor-stage"><option value="idea">Идея и продукт</option><option value="research">Исследование</option><option value="planning">Планирование</option><option value="development">Работа над задачей</option><option value="retro">Ретроспектива</option></select><label class="sr-only" for="mentor-input">Ваш вопрос наставнику</label><textarea id="mentor-input" rows="2" maxlength="6000" placeholder="Спросите наставника… Ответ не меняет ваши материалы."></textarea><div class="mentor-dialog-actions"><button type="button" class="button secondary compact" id="mentor-send">Спросить наставника</button></div><div id="mentor-status" class="save-status" role="status" aria-live="polite"></div><div id="mentor-reply" class="mentor-reply" hidden></div><div id="mentor-history" class="mentor-history" aria-label="Сохранённый диалог"></div><p class="mentor-note">Общий диалог проекта. Для личного вопроса по задаче используйте «Обсудить с ИИ» в задачах.</p></div></div></details></aside>
    </div>
    <div id="save-status" class="save-status" role="status" aria-live="polite"></div>
   </div>
  </div>`;
+
+// INTEGRATION: mentor-island — persistent chat DOM survives page navigation.
+const island=$('.mentor');document.body.append(island);
+const refreshMentorChoices=mountMentorChoices(island);
+const islandStyle=document.createElement('link');islandStyle.rel='stylesheet';islandStyle.href='mentor-island.css?v=20261209';document.head.append(islandStyle);
+$('#mentor-close').onclick=()=>{if(page==='mentor-chat.html')navigate('workspace.html');else island.querySelector('details').open=false;};
+island.addEventListener('keydown',e=>{if(e.key==='Escape'&&page!=='mentor-chat.html'){island.querySelector('details').open=false;island.querySelector('summary').focus();}});
 
 // INTEGRATION: mobile-navigation — reuse the same routes outside the blurred sidebar,
 // whose backdrop-filter would otherwise contain a fixed bottom navigation.
@@ -108,6 +125,7 @@ function addList(parent,title,items){
 }
 function renderMentorReply(data){
  const el=$('#mentor-reply');if(!el)return;el.hidden=false;el.textContent='';
+ data={...data,...(data.fullReply||{})};
  const mode=document.createElement('span');mode.className='mentor-mode';mode.textContent=`Режим: ${data.mode||'?'} · ${data.provider||'?'}`;el.appendChild(mode);
  const msg=document.createElement('p');msg.textContent=data.message||'';el.appendChild(msg);
  addList(el,'Вопросы',data.questions);addList(el,'Замечания',data.feedback);addList(el,'Ограничения',data.limits);
@@ -119,26 +137,57 @@ function wireMentorDialog(){
   const value=input.value.trim();
   if(!value){setMentorStatus('Напишите вопрос наставнику.',true);input.focus();return;}
   if(!connection.user){setMentorStatus('Войдите в аккаунт для диалога с наставником.',true);$('#account-dialog').showModal();return;}
+  const requestScope=$('#mentor-scope').value;
   const requestProjectId=connection.projectId;
+  if(requestScope==='personal'&&!requestProjectId){setMentorStatus('Выберите сохранённый проект.',true);return;}
   const requestUserId=connection.user.id;
-  const stage=page==='research-plan.html'?'research':(page==='create-project.html'?'other':'idea');
+  const stage=$('#mentor-stage').value;
   const payload={stage,message:value,question:$('.mentor-prompt p')?.textContent||'',projectContext:projectForMentor()};
   const prev=send.textContent;send.disabled=true;send.textContent='Думает…';setMentorStatus('Отправляется…');
   try{
-   const data=await askMentor(payload);
-   if(requestUserId!==connection.user?.id || requestProjectId!==connection.projectId)return;
+   if(requestScope==='project'&&requestProjectId&&!project.demo){
+    const context=await storageRequest(`/projects/${requestProjectId}/canvas`);
+    if(requestUserId!==connection.user?.id||requestProjectId!==connection.projectId)return;
+    payload.projectContext=stageContext(project,canvasView?.read?.()||context,null);
+    const workflow=await storageRequest(`/projects/${requestProjectId}/workflow`);
+    // Only the active stage, bounded to three records. No personal chat/task data.
+    const keys=stage==='research'?['interviews']:stage==='retro'?['daily','demo','retro']:stage==='planning'?['goals','stories','sprints']:['goals'];
+    payload.projectContext.workflow=Object.fromEntries(keys.map(k=>[k,(workflow[k]||[]).slice(-3).map(r=>Object.fromEntries(Object.entries(r).map(([k,v])=>[k,String(v).slice(0,350)])))]));
+   }
+   let data;
+   if(requestScope==='personal'){
+    if($('#island-task').value)await storageRequest(`/projects/${requestProjectId}/tasks/${Number($('#island-task').value)}/activity`,{method:'POST',body:{event:'started'}});
+    const response=await fetch('/api/team-assistant',{method:'POST',headers:{...authHeaders(),'Content-Type':'application/json'},body:JSON.stringify({projectId:requestProjectId,intent:'personal',message:value,...($('#island-task').value?{taskId:Number($('#island-task').value)}:{})}),signal:AbortSignal.timeout(75000)});
+    data=await response.json();if(!response.ok)throw Error(data.error?.message||'Личный наставник недоступен. Повторите запрос.');
+   }else data=await askMentor(payload);
+   if(requestUserId!==connection.user?.id || requestProjectId!==connection.projectId||requestScope!==$('#mentor-scope').value)return;
    renderMentorReply(data);setMentorStatus('');
+
+   if(requestScope==='personal')await refreshChat();
    $('.connection-label').textContent=data.mode==='mock'?'Учебный мок · не ответ DeepSeek':'DeepSeek · получен живой ответ';
-   if(requestProjectId){
+   if(requestProjectId&&requestScope==='project'){
     try {await saveChat(requestProjectId,'user',value);await saveChat(requestProjectId,'mentor:'+data.mode,JSON.stringify(data));if(requestProjectId===connection.projectId)await refreshChat();}
     catch {setMentorStatus('Ответ получен, но история не сохранилась. Текст остаётся на экране.',true);}
    }
+   if(isLongReply(data)&&page!=='mentor-chat.html'){if(!dirty)navigate('mentor-chat.html');else{island.querySelector('details').open=true;setMentorStatus('Длинный ответ получен. Сохраните изменения страницы и откройте полный чат.');}}
   }
   catch(e){if(requestUserId===connection.user?.id && requestProjectId===connection.projectId)setMentorStatus(e?.message||'Ошибка наставника.',true);} // keep user's text + project untouched
   finally{send.disabled=false;send.textContent=prev;} // do NOT clear input
  });
 }
 
+const mentorDrafts=new Map();let mentorDraftKey='';
+async function changeMentorScope(taskId){
+ const personal=$('#mentor-scope').value==='personal',id=connection.projectId,user=connection.user?.id;
+ if(mentorDraftKey)mentorDrafts.set(mentorDraftKey,$('#mentor-input').value);mentorDraftKey=`${user}:${id}:${personal}`;
+ $('#mentor-reply').hidden=true;$('#mentor-history').textContent='';$('#mentor-input').value=mentorDrafts.get(mentorDraftKey)||'';
+ try{sessionStorage.setItem(`arcanum.mentor.scope.${user}.${id}`,$('#mentor-scope').value);}catch{}
+ $('#island-task').hidden=!personal;$('#island-task-label').hidden=!personal;$('#mentor-stage').hidden=personal;document.querySelector('label[for="mentor-stage"]').hidden=personal;
+ const note=$('.mentor-dialog>.mentor-note');if(note)note.textContent=personal?'Личный диалог виден только вам. Роль и задачи проверяются сервером.':'Общий диалог проекта виден участникам команды.';
+ try{if(personal&&id){const state=await storageRequest(`/projects/${id}/collaboration/state`);if(connection.projectId!==id||connection.user?.id!==user)return;$('#island-task').innerHTML='<option value="">Моя роль и задачи</option>'+state.tasks.filter(t=>t.assignee_id===state.me).map(t=>`<option value="${t.id}">${esc(t.title)}</option>`).join('');if(taskId)$('#island-task').value=String(taskId);}refreshMentorChoices();await refreshChat();setMentorStatus('');}catch(e){refreshMentorChoices();setMentorStatus(e.message,true);}
+}
+$('#mentor-scope').onchange=()=>changeMentorScope();
+document.addEventListener('arcanum:discuss-task',async e=>{$('#mentor-scope').value='personal';await changeMentorScope(e.detail.taskId);island.querySelector('details').open=true;$('#mentor-input').focus();});
 wireMentorDialog();
 mountArcanumMotion();
 
@@ -205,12 +254,20 @@ function research() {
  $('#research-form').onsubmit=async e=>{e.preventDefault();const next=structuredClone(project);next.hypotheses=[...document.querySelectorAll('.hypothesis')].map(f=>Object.fromEntries([...f.querySelectorAll('[data-hyp]')].map(t=>[t.dataset.hyp,t.value.trim()])));next.questions=[...document.querySelectorAll('.question-row textarea')].map(t=>t.value.trim());if(next.hypotheses.some(h=>!h.text)||next.questions.some(q=>!q)){status('Заполните пустые гипотезы и вопросы или удалите их.',true);return;}next.audience=$('#audience').value.trim();await save(next);};
 }
 
+let canvasView=null,workflowCleanup=null;
 function renderPage() {
+ document.body.append(island);island.classList.remove('mentor-full');
+ canvasView?.cleanup();canvasView=null;workflowCleanup?.();workflowCleanup=null;
  questionResize?.disconnect();
  teamCleanup?.();teamCleanup=null;
  document.body.dataset.teamPage=TEAM_ROUTES.includes(page)?page:'';
  if(TEAM_ROUTES.includes(page))teamCleanup=mountTeamWorkspace($('#content'),{page,setDirty:value=>{dirty=value;}});
+ else if(page==='canvas.html')canvasView=mountCanvas($('#content'),{setDirty:v=>{dirty=v;},setSaving:v=>{saving=v;},status,login:()=>connection.user?navigate('create-project.html'):$('#account-dialog').showModal()});
+ else if(page==='product-path.html')workflowCleanup=mountWorkflow($('#content'),{initialCategory:activeCategory(),showNavigation:false,setDirty:v=>{dirty=v;},setSaving:v=>{saving=v;},status,login:()=>connection.user?navigate('create-project.html'):$('#account-dialog').showModal()});
+ else if(page==='mentor-chat.html'){$('#content').innerHTML=heading('Диалог с наставником','Обсуждайте материалы команды. Длинные ответы и история — целиком.','<a class="text-link" href="workspace.html">К проекту</a>');$('#content').append(island);island.classList.add('mentor-full');island.querySelector('details').open=true;}
  else if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
+ if(pathPages.includes(page))$('#content').insertAdjacentHTML('afterbegin',`<nav class="project-stages" aria-label="Этапы пути проекта">${projectStages.map(([url,label])=>`<a href="${url}" ${url===activeStage()?'aria-current="page"':''}>${label}</a>`).join('')}</nav>`);
+ const stageNav=$('.project-stages'),currentStage=stageNav?.querySelector('[aria-current]');if(currentStage)stageNav.scrollLeft=Math.max(0,currentStage.offsetLeft-stageNav.offsetLeft-(stageNav.clientWidth-currentStage.offsetWidth)/2);
  fitFields();
  document.title=pageTitle()+' — ARCANUM';
  $('.topbar nav>a').textContent=project.name;
@@ -218,8 +275,9 @@ function renderPage() {
  $('.project-monogram').textContent=project.name.slice(0,1);
  $('.project-switch strong').textContent=project.name;
  $('.project-switch small').textContent=project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик';
- document.querySelectorAll('.navigation a').forEach(a=>{if(a.getAttribute('href')===(page==='index.html'?'workspace.html':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
+ document.querySelectorAll('.navigation a').forEach(a=>{if(a.getAttribute('href')===(pathPages.includes(page)?'describe-idea.html':page==='index.html'?'workspace.html':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
  $('.mentor-prompt p').textContent=page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?';
+ if(page==='research-plan.html')$('#mentor-stage').value='research';
  document.dispatchEvent(new Event('point:routechange'));
 }
 // INTEGRATION: workspace-navigation — persistent shell, History API, no document reload.
@@ -229,26 +287,27 @@ let restoringHistory=false;
 function navigate(file,{push=true}={}) {
  if(saving){status('Дождитесь сохранения.',true);return false;}
  if(dirty&&!confirm('Есть несохранённый текст. Перейти без сохранения?'))return false;
- dirty=false;page=file;status('');closeProjectMenu();
+ const destination=new URL(file,location.href);
+ dirty=false;page=destination.pathname.split('/').pop()||'index.html';pageSearch=destination.search;status('');closeProjectMenu();
  if(push)history.pushState({pointIndex:++historyIndex},'',file);
  renderPage();$('#content').focus({preventScroll:true});window.scrollTo(0,0);
  return true;
 }
 renderPage();
 if(storageError)status(storageError,true);
-document.addEventListener('input',e=>{if(e.target.closest('main')&&!e.target.closest('.team-surface')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
+document.addEventListener('input',e=>{if(e.target.closest('main')&&!e.target.closest('.team-surface,.mentor,#canvas-form,#workflow-form')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
 window.addEventListener('resize',fitFields);
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');
  if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||a.target||a.hasAttribute('download'))return;
  const url=new URL(a.href);const file=url.pathname.split('/').pop()||'index.html';
- if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html',...TEAM_ROUTES].includes(file))return;
- e.preventDefault();if(file!==page)navigate(file);
+ if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html','canvas.html','product-path.html','mentor-chat.html',...TEAM_ROUTES].includes(file))return;
+ e.preventDefault();if(file!==page||url.search!==pageSearch)navigate(file+url.search);
 });
 window.addEventListener('popstate',e=>{
  if(restoringHistory){restoringHistory=false;return;}
  const target=e.state?.pointIndex??0;
- if(!navigate(location.pathname.split('/').pop()||'index.html',{push:false})){
+ if(!navigate((location.pathname.split('/').pop()||'index.html')+location.search,{push:false})){
   restoringHistory=true;history.go(historyIndex-target);return;
  }
  historyIndex=target;
@@ -273,13 +332,14 @@ async function refreshProjectList() {
 async function refreshChat() {
  const container=$('#mentor-history');container.textContent='';
  if(!connection.projectId)return;
- const id=connection.projectId;const messages=await chatHistory(id);
- if(connection.projectId!==id)return;
+ const id=connection.projectId,user=connection.user?.id,scope=$('#mentor-scope').value;
+ const messages=scope==='personal'?(await storageRequest(`/projects/${id}/assistant-history?intent=personal`)).flatMap(h=>[{sender:'user',text:h.message},{sender:'mentor:'+h.response.mode,text:JSON.stringify(h.response)}]):await chatHistory(id);
+ if(connection.projectId!==id||connection.user?.id!==user||$('#mentor-scope').value!==scope)return;
  for(const item of messages.slice(-12)) {
   const entry=document.createElement('p');const label=document.createElement('strong');
   label.textContent=item.sender==='user'?'Вы: ':item.sender==='mentor:mock'?'Учебный мок: ':'Наставник (неподтверждённая обратная связь): ';
   let text=item.text;
-  if(item.sender.startsWith('mentor:')){try{const reply=JSON.parse(item.text);text=[reply.message,...(reply.questions||[]),...(reply.feedback||[]),...(reply.limits||[]),reply.suggestedNextStep].filter(Boolean).join('\n');}catch{}}
+  if(item.sender.startsWith('mentor:')){try{const parsed=JSON.parse(item.text);const reply=parsed.fullReply||parsed;text=[reply.message,...(reply.questions||[]),...(reply.feedback||[]),...(reply.limits||[]),reply.suggestedNextStep].filter(Boolean).join('\n');}catch{}}
   entry.append(label,document.createTextNode(text));container.append(entry);
  }
 }
@@ -287,7 +347,7 @@ async function selectProject(id) {
  if(dirty&&!confirm('Открыть другой проект без сохранения текущего текста?'))return;
  const next=await openProject(Number(id));project=next;dirty=false;step=0;
  try{sessionStorage.setItem(key,JSON.stringify(project));}catch{}
- renderPage();$('#mentor-reply').hidden=true;await refreshProjectList();await refreshChat();status('Проект загружен из базы');
+ renderPage();$('#mentor-reply').hidden=true;await refreshProjectList();try{$('#mentor-scope').value=sessionStorage.getItem(`arcanum.mentor.scope.${connection.user?.id}.${connection.projectId}`)||'project';}catch{}await changeMentorScope();status('Проект загружен из базы');
 }
 $('#account-button').onclick=()=>{if(!saving)$('#account-dialog').showModal();};
 $('#auth-close').onclick=()=>$('#account-dialog').close();

@@ -22,7 +22,7 @@ test('mentor normalizes before compacting; opt-out, limits and input survive',()
   const out=normalizeMentorOutput(input,{...meta,env:{MENTOR_CONCISE:'1'}});
   assert.ok(Array.from(out.message).length<=200);assert.equal(out.questions.length,3);assert.equal(out.feedback.length,2);
   assert.ok(out.questions.every(x=>typeof x==='string'&&Array.from(x).length<=180));
-  assert.ok(out.suggestedNextStep.length<=200);assert.deepEqual(out.limits,long.limits);assert.equal(JSON.stringify(input),before);
+  assert.ok(out.suggestedNextStep.length<=200);assert.equal(out.fullReply.message,long.message.trim());assert.deepEqual(out.fullReply.questions,input.questions.map(x=>typeof x==='string'?x:String(x)));assert.equal(out.fullReply.suggestedNextStep,long.suggestedNextStep);assert.deepEqual(out.limits,long.limits);assert.equal(JSON.stringify(input),before);
   assert.equal(normalizeMentorOutput(input,{...meta,env:{MENTOR_CONCISE:'0'}}).message,long.message.trim());
   assert.throws(()=>normalizeMentorOutput({...long,questions:'invalid'},{...meta,env:{}}),e=>e.code==='LLM_INVALID_OUTPUT');
 });

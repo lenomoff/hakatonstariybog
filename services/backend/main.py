@@ -1,9 +1,11 @@
+from pdlc_workflow import WorkflowPatch, read_workflow, write_workflow
+from canvas_storage import CanvasPatch, read_canvas, write_canvas
 from fastapi import FastAPI, Depends, HTTPException, status, Request
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict, model_validator
 from workspace import Workspace, read_workspace, write_workspace
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
-from datetime import timedelta
+from datetime import timedelta, datetime, timezone
 import models, auth
 from database import engine, get_db
 
@@ -156,39 +158,54 @@ def get_chat_history(project_id: int, db: Session = Depends(get_db), current_use
     messages = db.query(models.ChatMessage).filter(models.ChatMessage.project_id == project_id).order_by(models.ChatMessage.id).all()
     return [{"sender": m.sender, "text": m.text} for m in messages]
 
+# INTEGRATION: product-canvas
 @app.post("/projects/{project_id}/canvas")
-def save_canvas(project_id: int, canvas_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    canvas = db.query(models.Canvas).filter(models.Canvas.project_id == project_id).first()
-    if not canvas:
-        canvas = models.Canvas(project_id=project_id)
-        db.add(canvas)
-    canvas.problem = canvas_data.get("problem", canvas.problem)
-    canvas.target_audience = canvas_data.get("target_audience", canvas.target_audience)
-    canvas.idea = canvas_data.get("idea", canvas.idea)
-    canvas.solution = canvas_data.get("solution", canvas.solution)
-    db.commit()
-    return {"status": "saved"}
+def save_canvas(project_id: int, canvas_data: CanvasPatch, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
+    return write_canvas(db, project_id, canvas_data)
 
 @app.get("/projects/{project_id}/canvas")
 def get_canvas(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    canvas = db.query(models.Canvas).filter(models.Canvas.project_id == project_id).first()
-    if not canvas:
-        return {"status": "empty"}
-    return {"problem": canvas.problem, "target_audience": canvas.target_audience}
+    return read_canvas(db, project_id)
+
+class SprintInput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    name: str = Field(min_length=1, max_length=200)
+    start_date: datetime | None = None
+    end_date: datetime | None = None
+    @model_validator(mode="after")
+    def valid_dates(self):
+        if not self.name.strip(): raise ValueError("Укажите название спринта")
+        if self.start_date: self.start_date = self.start_date.replace(tzinfo=self.start_date.tzinfo or timezone.utc)
+        if self.end_date: self.end_date = self.end_date.replace(tzinfo=self.end_date.tzinfo or timezone.utc)
+        if self.start_date and self.end_date and self.end_date <= self.start_date:
+            raise ValueError("Конец спринта должен быть позже начала")
+        return self
+
+def sprint_json(s):
+    return {"id":s.id,"name":s.name,"start_date":s.start_date,"end_date":s.end_date}
 
 @app.post("/projects/{project_id}/sprints")
-def create_sprint(project_id: int, sprint_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    sprint = models.Sprint(project_id=project_id, name=sprint_data["name"])
-    db.add(sprint)
-    db.commit()
-    return {"id": sprint.id, "name": sprint.name}
+def create_sprint(project_id: int, sprint_data: SprintInput, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
+    from collaboration import require_lead
+    require_lead(db, db.get(models.Project, project_id), current_user)
+    sprint = models.Sprint(project_id=project_id, **sprint_data.model_dump())
+    db.add(sprint);db.commit();db.refresh(sprint)
+    return sprint_json(sprint)
 
 @app.get("/projects/{project_id}/sprints")
 def get_sprints(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    sprints = db.query(models.Sprint).filter(models.Sprint.project_id == project_id).all()
-    return [{"id": s.id, "name": s.name} for s in sprints]
+    return [sprint_json(s) for s in db.query(models.Sprint).filter_by(project_id=project_id).all()]
 
 # INTEGRATION: team-workspace
 app.include_router(collaboration_router)
 app.include_router(telegram_router)
 app.include_router(voice_router)
+
+# INTEGRATION: pdlc-workflow
+@app.get("/projects/{project_id}/workflow")
+def get_workflow(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
+    return read_workflow(db, project_id)
+
+@app.patch("/projects/{project_id}/workflow")
+def patch_workflow(project_id: int, data: WorkflowPatch, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
+    return write_workflow(db, project_id, data)

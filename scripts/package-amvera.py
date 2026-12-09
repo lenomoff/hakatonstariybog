@@ -6,7 +6,7 @@ out=root/'output/amvera';out.mkdir(parents=True,exist_ok=True)
 files=[root/name for name in ['Dockerfile','.dockerignore','.gitignore','amvera.yml','.env.example','scripts/start-demo.mjs','docs/AMVERA.md']]
 for directory in ['services/frontend','services/backend']:
     for p in (root/directory).rglob('*'):
-        if not p.is_file() or '__pycache__' in p.parts or p.name.startswith('.') or 'test' in p.name or 'smoke' in p.name:
+        if not p.is_file() or '__pycache__' in p.parts or any(part.startswith('.') for part in p.relative_to(root).parts) or 'test' in p.name or 'smoke' in p.name:
             continue
         if p.suffix in {'.py','.mjs','.js','.html','.css','.svg','.png','.woff2','.txt','.md','.webmanifest'}:
             files.append(p)

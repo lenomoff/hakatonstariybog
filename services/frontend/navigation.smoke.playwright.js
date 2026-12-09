@@ -11,7 +11,7 @@ async page => {
   for(const width of [1440,390,320]){
    await page.setViewportSize({width,height:900});
    for(const route of ['describe-idea.html','research-plan.html','workspace.html']){
-    await page.locator(`.navigation a[href="${route}"]`).click();
+    await page.locator(`${route==='research-plan.html'?'.project-stages':'.navigation'} a[href="${route}"]`).click();
     await page.waitForURL('**/'+route);
     assert(await page.evaluate(()=>window.spaHeader===document.querySelector('.topbar')&&window.spaToggle===document.querySelector('.theme-toggle')),'Shell and switch persist');
     assert(await page.evaluate(()=>window.spaMarker)===marker,'No document reload');
@@ -27,7 +27,7 @@ async page => {
   await page.locator('.navigation a[href="describe-idea.html"]').click();
   await page.locator('#answer').fill('Несохранённый текст');
   page.once('dialog',d=>d.dismiss());
-  await page.locator('.navigation a[href="research-plan.html"]').click();
+  await page.locator('.project-stages a[href="research-plan.html"]').click();
   assert(page.url().endsWith('describe-idea.html'),'Cancel keeps route');
   assert(await page.locator('#answer').inputValue()==='Несохранённый текст','Cancel keeps draft');
   page.once('dialog',d=>d.dismiss());await page.goBack();

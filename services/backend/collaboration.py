@@ -1,3 +1,4 @@
+from typing import Literal
 """INTEGRATION: team-workspace — project roles, tasks, private chat and operation-based board."""
 import json, re, math, datetime
 from uuid import UUID, uuid4
@@ -203,6 +204,7 @@ class TaskInput(Strict):
     due_at: str | None = None
     scope: str = 'team'
     sprint_id: int | None = None
+    priority: Literal['low','medium','high'] = 'medium'
     steps: list[str] = Field(default_factory=list,max_length=20)
     @field_validator('steps')
     @classmethod
@@ -248,7 +250,7 @@ def create_task(project_id:int,data:TaskInput,db:Session=Depends(get_db),user:mo
         sprint=db.get(models.Sprint,data.sprint_id)
         if not sprint or sprint.project_id!=project_id: raise HTTPException(422,'Спринт относится к другому проекту или не найден')
     role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member')
-    row=models.Task(project_id=project_id,title=data.title,description=data.description,assignee_id=assignee,assigned_role=role,due_at=data.due_at,created_by=user.id,scope=data.scope,sprint_id=data.sprint_id)
+    row=models.Task(project_id=project_id,title=data.title,description=data.description,assignee_id=assignee,assigned_role=role,due_at=data.due_at,created_by=user.id,scope=data.scope,sprint_id=data.sprint_id,priority=data.priority)
     row.steps=json.dumps([{'title':s,'done':False} for s in data.steps])
     db.add(row);db.flush();queue_assignment(db,row);db.commit();db.refresh(row);return task_json(row)
 
@@ -303,7 +305,7 @@ def edit_task(project_id:int,task_id:int,data:TaskInput,db:Session=Depends(get_d
     prior={}
     for step in json.loads(task.steps or '[]'): prior.setdefault(step['title'],[]).append(step['done'])
     task.steps=json.dumps([{'title':s,'done':prior[s].pop(0) if prior.get(s) else False} for s in data.steps])
-    task.title=data.title;task.description=data.description;task.due_at=data.due_at
+    task.title=data.title;task.description=data.description;task.due_at=data.due_at;task.priority=data.priority
     task.assignee_id=assignee;task.assigned_role=next((m['role'] for m in members(db,project) if m['user_id']==assignee),'member');task.sprint_id=data.sprint_id
     if reassigned: queue_assignment(db,task,actor_id=user.id)
     db.commit();db.refresh(task);return task_json(task)
@@ -457,7 +459,7 @@ def state(project_id:int,after:int=Query(default=-1,ge=-1),recipient_id:int|None
     else:
         elements=[json.loads(r.payload) for r in db.query(BoardOperation).filter(BoardOperation.project_id==project_id,BoardOperation.id>after,BoardOperation.id<=cursor).order_by(BoardOperation.id).all()]
     s=db.get(ProjectSettings,project_id)
-    return {'project_id':project_id,'me':user.id,'can_manage':lead(db,p,user),'members':members(db,p),'roles':project_roles(db,project_id),'github_url':s.github_url if s else '', 'tasks':tasks(db,project_id,user),'messages':messages(db,project_id,user,recipient_id),'board':elements,'cursor':cursor}
+    return {'project_id':project_id,'me':user.id,'can_manage':lead(db,p,user),'members':members(db,p),'roles':project_roles(db,project_id),'github_url':s.github_url if s else '', 'sprints':[{'id':s.id,'name':s.name} for s in db.query(models.Sprint).filter_by(project_id=project_id).all()],'tasks':tasks(db,project_id,user),'messages':messages(db,project_id,user,recipient_id),'board':elements,'cursor':cursor}
 
 class TurnInput(Strict):
     intent: str = Field(max_length=30)

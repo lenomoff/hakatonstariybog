@@ -1,3 +1,4 @@
+import {TRUST_BOUNDARY, directOverride, userEnvelope} from './prompt-safety.mjs';
 // INTEGRATION: team-workspace — role-aware coaching; proposals never execute actions.
 import {selectProvider} from './server.mjs';
 import {extractJson, HttpError, conciseInstructions, compactMentorReply} from './mentor.mjs';
@@ -32,6 +33,7 @@ export async function handleTeamAssistant(req,res,{env=process.env,storageUrl,fe
     if(!input||!Number.isSafeInteger(input.projectId)||input.projectId<1||!intents.has(input.intent)||typeof input.message!=='string'||!input.message.trim()||input.message.length>6000)fail(400,'Укажите проект и вопрос наставнику.');
     if(input.taskId!==undefined&&(!Number.isSafeInteger(input.taskId)||input.taskId<1))fail(400,'Некорректная задача.');
     if(input.recipientId!==undefined&&input.recipientId!==null&&(!Number.isSafeInteger(input.recipientId)||input.recipientId<1))fail(400,'Некорректный собеседник.');
+    if(directOverride(input.message))fail(400,'Запрос пытается изменить правила наставника. Переформулируйте вопрос.');
     const headers={Authorization:req.headers.authorization||''};
     const base=storageUrl+`/projects/${input.projectId}`;
     async function read(route){const r=await fetchImpl(base+route,{headers,signal:AbortSignal.timeout(8000)});if(!r.ok)fail(r.status,'Нет доступа к проекту. Войдите в аккаунт и выберите проект.');return r.json();}
@@ -49,7 +51,7 @@ export async function handleTeamAssistant(req,res,{env=process.env,storageUrl,fe
     const p=provider||selectProvider(env,fetchImpl);
     if(p.mode==='mock')fail(503,'Личный наставник требует живого провайдера. Мок не подставляется.');
     let output;
-    try {const response=await p.complete({system:system+drawingInstructions+' Отвечай на языке пользователя; по умолчанию по-русски. '+conciseInstructions(env),user:JSON.stringify(context)});output=normalizeTeamReply(extractJson(typeof response==='string'?response:response.raw),{members:state.members,mode:p.mode,provider:p.name,env});if(input.intent==='diagram'&&!output.diagram&&!output.drawing)fail(502,'ИИ не вернул рисунок. Доска не изменена. Уточните, что нарисовать, и повторите запрос.');}
+    try {const response=await p.complete({system:TRUST_BOUNDARY+system+drawingInstructions+' Отвечай на языке пользователя; по умолчанию по-русски. '+conciseInstructions(env),user:userEnvelope(context)});output=normalizeTeamReply(extractJson(typeof response==='string'?response:response.raw),{members:state.members,mode:p.mode,provider:p.name,env});if(input.intent==='diagram'&&!output.diagram&&!output.drawing)fail(502,'ИИ не вернул рисунок. Доска не изменена. Уточните, что нарисовать, и повторите запрос.');}
     catch(e){if(e instanceof HttpError)throw e;fail(e.name==='LlmNotConfiguredError'?503:502,e.message||'Наставник недоступен. Ваш текст сохранён в форме.');}
     if(input.intent!=='diagram')delete output.diagram;
     if(input.intent!=='diagram')delete output.drawing;
