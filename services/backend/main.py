@@ -117,7 +117,17 @@ def create_task(project_id: int, task_data: dict, db: Session = Depends(get_db),
 @app.get("/projects/{project_id}/tasks")
 def get_tasks(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     tasks = db.query(models.Task).filter(models.Task.project_id == project_id).all()
-    return [{"id": t.id, "title": t.title} for t in tasks]
+    
+    result = []
+    for index, t in enumerate(tasks):
+        result.append({
+            "task_number": index + 1, 
+            "title": t.title,
+            "status": t.status,
+            "priority": t.priority if hasattr(t, 'priority') else "medium"
+        })
+    
+    return result
 
 @app.post("/projects/{project_id}/sprints")
 def create_sprint(project_id: int, sprint_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
@@ -129,7 +139,7 @@ def create_sprint(project_id: int, sprint_data: dict, db: Session = Depends(get_
 @app.get("/projects/{project_id}/sprints")
 def get_sprints(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(auth.get_current_user)):
     sprints = db.query(models.Sprint).filter(models.Sprint.project_id == project_id).all()
-    return [{"id": s.id, "name": s.name} for s in sprints]
+    return [{"sprint_number": index + 1, "name": s.name} for index, s in enumerate(sprints)]
 
 # --- КОМАНДА ПРОЕКТА ---
 @app.post("/projects/{project_id}/members")
