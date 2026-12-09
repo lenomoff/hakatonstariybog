@@ -1,5 +1,6 @@
 from fastapi import FastAPI, Depends, HTTPException, status, Request
 from pydantic import BaseModel, Field
+from canvas_storage import CanvasPatch, read_canvas, write_canvas
 from workspace import Workspace, read_workspace, write_workspace
 from fastapi.security import OAuth2PasswordRequestForm
 from sqlalchemy.orm import Session
@@ -156,25 +157,15 @@ def get_chat_history(project_id: int, db: Session = Depends(get_db), current_use
     messages = db.query(models.ChatMessage).filter(models.ChatMessage.project_id == project_id).order_by(models.ChatMessage.id).all()
     return [{"sender": m.sender, "text": m.text} for m in messages]
 
+# INTEGRATION: product-canvas — reuse project access checks and existing table.
 @app.post("/projects/{project_id}/canvas")
-def save_canvas(project_id: int, canvas_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    canvas = db.query(models.Canvas).filter(models.Canvas.project_id == project_id).first()
-    if not canvas:
-        canvas = models.Canvas(project_id=project_id)
-        db.add(canvas)
-    canvas.problem = canvas_data.get("problem", canvas.problem)
-    canvas.target_audience = canvas_data.get("target_audience", canvas.target_audience)
-    canvas.idea = canvas_data.get("idea", canvas.idea)
-    canvas.solution = canvas_data.get("solution", canvas.solution)
-    db.commit()
-    return {"status": "saved"}
+def save_canvas(project_id: int, canvas_data: CanvasPatch, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
+    return write_canvas(db, project_id, canvas_data)
+
 
 @app.get("/projects/{project_id}/canvas")
 def get_canvas(project_id: int, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):
-    canvas = db.query(models.Canvas).filter(models.Canvas.project_id == project_id).first()
-    if not canvas:
-        return {"status": "empty"}
-    return {"problem": canvas.problem, "target_audience": canvas.target_audience}
+    return read_canvas(db, project_id)
 
 @app.post("/projects/{project_id}/sprints")
 def create_sprint(project_id: int, sprint_data: dict, db: Session = Depends(get_db), current_user: models.User = Depends(project_user)):

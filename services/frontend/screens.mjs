@@ -1,8 +1,9 @@
+import {mountCanvas, summarizeBoard, stageContext} from './product-canvas.mjs';
 import {TEAM_ROUTES, mountTeamWorkspace} from './team-workspace.mjs';
 import { sample } from './sample-project.mjs';
 import {brandMarkup, mountArcanumMotion} from './arcanum-motion.mjs';
 import { askMentor } from './mentor-api.mjs';
-import {connection, restoreAccount, signIn, signOut, listProjects, preferredProject, openProject, persistProject, chatHistory, saveChat} from './project-api.mjs';
+import {connection, restoreAccount, signIn, signOut, listProjects, preferredProject, openProject, persistProject, chatHistory, saveChat, storageRequest} from './project-api.mjs';
 
 const $ = (s) => document.querySelector(s);
 const esc = (s = '') => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -18,7 +19,7 @@ const icons = {
  chevron:'m9 6 6 6-6 6',
 };
 const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research'],['personal.html','Личный кабинет','book'],['meeting.html','Стол переговоров','grid'],['settings.html','Настройки','grid']];
+const routes = [['workspace.html','Обзор','grid'],['describe-idea.html','Идея и ИКР','idea'],['research-plan.html','План исследования','research'],['canvas.html','Цели и Canvas','grid'],['personal.html','Личный кабинет','book'],['meeting.html','Стол переговоров','grid'],['settings.html','Настройки','grid']];
 let page = location.pathname.split('/').pop() || 'index.html';
 const pageTitle = () => page==='create-project.html' ? 'Новый проект' : routes.find(r=>r[0]===page)?.[1] || 'Обзор';
 const title=pageTitle();
@@ -56,7 +57,7 @@ async function save(next, options={}) {
 }
 let statusTimer;
 function status(text,error=false) { const el=$('#save-status'); if(!el)return;clearTimeout(statusTimer);el.textContent=text;el.classList.toggle('error',error);if(text&&!error&&!/несохран|сохраняем|отправл|дождитесь/i.test(text))statusTimer=setTimeout(()=>{if(el.textContent===text)el.textContent='';},4000); }
-function fitFields() { document.querySelectorAll('textarea:not([hidden])').forEach(el=>{el.style.height='auto';el.style.height=el.scrollHeight+'px';}); }
+function fitFields() { document.querySelectorAll('textarea:not([hidden]):not(#canvas-form textarea)').forEach(el=>{el.style.height='auto';el.style.height=el.scrollHeight+'px';}); }
 const count = () => project.answers.filter(x=>x.trim()).length;
 
 // INTEGRATION: project-design-screens
@@ -69,15 +70,15 @@ document.body.innerHTML=`
    <div class="project-switch"><span class="project-monogram">${esc(project.name.slice(0,1))}</span><div><strong>${esc(project.name)}</strong><small>${project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик'}</small></div></div>
    <button type="button" class="mobile-project-toggle button secondary compact" aria-expanded="false" aria-controls="project-account project-actions">Проект ${icon('chevron')}</button>
    <div class="account-controls" id="project-account"><button type="button" class="button secondary compact" id="account-button">Войти / регистрация</button><button type="button" class="text-link" id="logout-button" hidden>Выйти</button><label for="project-picker" class="sr-only">Сохранённые проекты</label><select id="project-picker" aria-label="Сохранённые проекты" hidden></select></div>
-   <nav class="navigation" aria-label="Разделы проекта">${routes.map(([url,label,i],n)=>`<a href="${url}" aria-label="${label}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span class="nav-label-full">${label}</span><span class="nav-label-mobile" aria-hidden="true">${['Обзор','Идея','Исслед.','Задачи','Доска','Настройки'][n]}</span></a>`).join('')}</nav>
-   <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Цели и Canvas</span><span>Спринты и ретроспектива</span><small>Появятся в следующих версиях</small></div>
+   <nav class="navigation" aria-label="Разделы проекта">${routes.map(([url,label,i],n)=>`<a href="${url}" aria-label="${label}" ${page===url||page==='index.html'&&url==='workspace.html'?'aria-current="page"':''}>${icon(i)}<span class="nav-label-full">${label}</span><span class="nav-label-mobile" aria-hidden="true">${['Обзор','Идея','Исслед.','Canvas','Задачи','Доска','Настр.'][n]}</span></a>`).join('')}</nav>
+   <div class="future-nav"><p>Следующие этапы</p><span>Интервью и выводы</span><span>Спринты и ретроспектива</span><small>Появятся в следующих версиях</small></div>
    <div class="sidebar-bottom" id="project-actions"><a href="create-project.html">${icon('plus')}Новый проект</a><p>AI-native PDLC тренер</p></div>
   </aside>
   <div class="workspace">
    <header class="topbar"><nav aria-label="Хлебные крошки"><a href="workspace.html">${esc(project.name)}</a>${icon('chevron')}<span>${title}</span></nav><span class="local-label">Сохранение в базе · по кнопке</span></header>
    <div class="work-area">
     <main id="content" tabindex="-1"></main>
-    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">Наставник · проверяем подключение</span><h2>Сначала понять,<br>потом создавать.</h2><p>Тренер задаёт вопросы и даёт обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div><div class="mentor-dialog" id="mentor-dialog"><label class="sr-only" for="mentor-input">Ваш вопрос наставнику</label><textarea id="mentor-input" rows="2" maxlength="6000" placeholder="Спросите наставника… Ответ не меняет ваши материалы."></textarea><div class="mentor-dialog-actions"><button type="button" class="button secondary compact" id="mentor-send">Спросить наставника</button></div><div id="mentor-status" class="save-status" role="status" aria-live="polite"></div><div id="mentor-reply" class="mentor-reply" hidden></div><div id="mentor-history" class="mentor-history" aria-label="Сохранённый диалог"></div><p class="mentor-note">Наставник через ваш сервер (LLM-провайдер). Задаёт вопросы, объясняет методы, даёт обратную связь. Не создаёт готовые артефакты и не меняет поля проекта. При ошибке API ваш текст и данные проекта не теряются. Режим (mock/живой) указывается в ответе; живая интеграция с DeepSeek проверяется отдельно.</p></div></div></details></aside>
+    <aside class="mentor"><details open><summary><span class="mentor-symbol">${icon('book')}</span><span><strong>Тренер проекта</strong><small>Вопросы, которые помогают</small></span>${icon('chevron')}</summary><div class="mentor-body"><span class="connection-label">Наставник · проверяем подключение</span><h2>Сначала понять,<br>потом создавать.</h2><p>Тренер задаёт вопросы и даёт обратную связь. Решения остаются за вашей командой.</p><div class="mentor-prompt"><span>Подумайте вместе</span><p>${page==='canvas.html'?'Какие блоки Canvas подтверждены наблюдениями, а какие пока являются гипотезами?':page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?'}</p></div><p class="mentor-note">Это подсказка к методу, а не ответ модели.</p><p class="mentor-note" id="canvas-context-note" hidden>На этапах Canvas и исследования при отправке вопроса наставник получает материалы проекта и текстовые заметки общей доски, без личных чатов и рисунков.</p><div class="mentor-principle">${icon('check')}<p>Пишете вы.<br>Тренер помогает разобраться.</p></div><div class="mentor-dialog" id="mentor-dialog"><label class="sr-only" for="mentor-input">Ваш вопрос наставнику</label><textarea id="mentor-input" rows="2" maxlength="6000" placeholder="Спросите наставника… Ответ не меняет ваши материалы."></textarea><div class="mentor-dialog-actions"><button type="button" class="button secondary compact" id="mentor-send">Спросить наставника</button></div><div id="mentor-status" class="save-status" role="status" aria-live="polite"></div><div id="mentor-reply" class="mentor-reply" hidden></div><div id="mentor-history" class="mentor-history" aria-label="Сохранённый диалог"></div><p class="mentor-note">Наставник через ваш сервер (LLM-провайдер). Задаёт вопросы, объясняет методы, даёт обратную связь. Не создаёт готовые артефакты и не меняет поля проекта. При ошибке API ваш текст и данные проекта не теряются. Режим (mock/живой) указывается в ответе; живая интеграция с DeepSeek проверяется отдельно.</p></div></div></details></aside>
    </div>
    <div id="save-status" class="save-status" role="status" aria-live="polite"></div>
   </div>
@@ -121,20 +122,34 @@ function wireMentorDialog(){
   if(!connection.user){setMentorStatus('Войдите в аккаунт для диалога с наставником.',true);$('#account-dialog').showModal();return;}
   const requestProjectId=connection.projectId;
   const requestUserId=connection.user.id;
-  const stage=page==='research-plan.html'?'research':(page==='create-project.html'?'other':'idea');
+  const requestPage=page, requestVersion=pageVersion;
+  const current=()=>requestUserId===connection.user?.id&&requestProjectId===connection.projectId&&requestPage===page&&requestVersion===pageVersion;
+  const stage=page==='canvas.html'?'planning':page==='research-plan.html'?'research':(page==='create-project.html'?'other':'idea');
   const payload={stage,message:value,question:$('.mentor-prompt p')?.textContent||'',projectContext:projectForMentor()};
   const prev=send.textContent;send.disabled=true;send.textContent='Думает…';setMentorStatus('Отправляется…');
   try{
+   if(requestProjectId&&['canvas.html','research-plan.html'].includes(requestPage)){
+    let board={location:'Стол переговоров → Доска команды',status:'unavailable',limits:'Не удалось загрузить доску; не придумывай её содержание.'};
+    let canvas=canvasMount?.read()||null;
+    const canvasIsDraft=requestPage==='canvas.html'&&!!canvas&&dirty;
+    const contextProject=requestPage==='research-plan.html'&&$('#research-form')?{...project,researchIsDraft:dirty,hypotheses:[...document.querySelectorAll('.hypothesis')].map(f=>Object.fromEntries([...f.querySelectorAll('[data-hyp]')].map(t=>[t.dataset.hyp,t.value]))),questions:[...document.querySelectorAll('.question-row textarea')].map(t=>t.value),audience:$('#audience').value}:project;
+    try{const state=await storageRequest(`/projects/${requestProjectId}/collaboration/state`);board=summarizeBoard(state.board);}catch{}
+    if(!current())return;
+    if(requestPage==='research-plan.html'){try{canvas=await storageRequest(`/projects/${requestProjectId}/canvas`);}catch{}}
+    if(!current())return;
+    payload.projectContext=stageContext(contextProject,canvas,board);
+    payload.projectContext.canvasIsDraft=canvasIsDraft;
+   }
    const data=await askMentor(payload);
-   if(requestUserId!==connection.user?.id || requestProjectId!==connection.projectId)return;
+   if(!current())return;
    renderMentorReply(data);setMentorStatus('');
    $('.connection-label').textContent=data.mode==='mock'?'Учебный мок · не ответ DeepSeek':'DeepSeek · получен живой ответ';
    if(requestProjectId){
-    try {await saveChat(requestProjectId,'user',value);await saveChat(requestProjectId,'mentor:'+data.mode,JSON.stringify(data));if(requestProjectId===connection.projectId)await refreshChat();}
-    catch {setMentorStatus('Ответ получен, но история не сохранилась. Текст остаётся на экране.',true);}
+    try {await saveChat(requestProjectId,'user',value);await saveChat(requestProjectId,'mentor:'+data.mode,JSON.stringify(data));if(current())await refreshChat();}
+    catch {if(current())setMentorStatus('Ответ получен, но история не сохранилась. Текст остаётся на экране.',true);}
    }
   }
-  catch(e){if(requestUserId===connection.user?.id && requestProjectId===connection.projectId)setMentorStatus(e?.message||'Ошибка наставника.',true);} // keep user's text + project untouched
+  catch(e){if(current())setMentorStatus(e?.message||'Ошибка наставника.',true);} // keep user's text + project untouched
   finally{send.disabled=false;send.textContent=prev;} // do NOT clear input
  });
 }
@@ -164,7 +179,7 @@ function create() {
 const prompts=[['Ваша идея','Что вы хотите создать?','Опишите продукт в одном-двух предложениях.'],['Проблема и люди','Для кого это и что сейчас не получается?','Вспомните конкретную ситуацию. Предположения пока можно не доказывать.'],['Идеальный результат','Что изменится для человека, если проблема исчезнет?','Опишите результат для пользователя, а не набор функций.']];
 let step=0;
 let questionResize;
-let teamCleanup;
+let teamCleanup, canvasMount, pageVersion=0;
 function idea() {
  $('#content').innerHTML=heading('Разобраться с идеей','Три вопроса, чтобы отделить решение от проблемы.')+`
  <div class="idea-context"><span>Текущая формулировка</span><p>${esc(project.idea)}</p></div>
@@ -198,7 +213,7 @@ function research() {
  <form id="research-form"><section class="research-section"><div class="section-title"><div><h2>Гипотезы</h2><p>Что должно оказаться правдой, чтобы идея имела смысл?</p></div><button type="button" class="button secondary compact" id="add-hyp">${icon('plus')}Добавить</button></div><div id="hypotheses">${project.hypotheses.map(hyp).join('')||'<p class="empty">Пока нет гипотез. Добавьте первую своими словами.</p>'}</div></section>
  <section class="research-section"><h2>С кем поговорить</h2><label class="field-help" for="audience">Опишите людей и опыт, который у них должен быть.</label><textarea id="audience" rows="3" maxlength="6000" placeholder="Кто недавно сталкивался с этой проблемой?">${esc(project.audience)}</textarea></section>
  <section class="research-section"><div class="section-title"><div><h2>Вопросы для интервью</h2><p>Спрашивайте о реальных случаях, а не обещаниях.</p></div><button class="button secondary compact" type="button" id="add-question">${icon('plus')}Добавить</button></div><div id="questions">${project.questions.map(question).join('')||'<p class="empty">Запишите первый вопрос о прошлом опыте собеседника.</p>'}</div></section>
- <div class="form-footer"><button class="button primary" type="submit">Сохранить план ${icon('check')}</button><a class="text-link" href="workspace.html">К обзору</a></div><p class="storage-note">Сохраняется в базе после нажатия кнопки. Наставник не составляет план за команду.</p></form>`;
+ <div class="form-footer"><button class="button primary" type="submit">Сохранить план ${icon('check')}</button><a class="text-link" href="canvas.html">К Canvas</a><a class="text-link" href="workspace.html">К обзору</a></div><p class="storage-note">Сохраняется в базе после нажатия кнопки. Наставник не составляет план за команду.</p></form>`;
  $('#add-hyp').onclick=()=>{const c=$('#hypotheses');c.querySelector('.empty')?.remove();const i=c.querySelectorAll('fieldset').length;const id=crypto.randomUUID();c.insertAdjacentHTML('beforeend',hyp({text:'',confirm:'',reject:''},id));const last=c.lastElementChild;last.querySelector('legend').textContent=`Гипотеза ${i+1}`;last.querySelector('textarea').focus();dirty=true;status('Есть несохранённые изменения');};
  $('#add-question').onclick=()=>{const c=$('#questions');c.querySelector('.empty')?.remove();const i=c.querySelectorAll('.question-row').length;const id=crypto.randomUUID();c.insertAdjacentHTML('beforeend',question('',id));const last=c.lastElementChild;last.querySelector('label').textContent=i+1;last.querySelector('button').setAttribute('aria-label',`Удалить вопрос ${i+1}`);last.querySelector('textarea').focus();dirty=true;status('Есть несохранённые изменения');};
  $('#research-form').onclick=e=>{const b=e.target.closest('[data-remove]');if(!b)return;const row=b.closest('.'+b.dataset.remove);if([...row.querySelectorAll('textarea')].some(t=>t.value.trim())&&!confirm('Удалить этот пункт из плана?'))return;const container=row.parentElement;row.remove();container.querySelectorAll('legend').forEach((l,i)=>l.textContent=`Гипотеза ${i+1}`);container.querySelectorAll('.question-row').forEach((r,i)=>{r.querySelector('label').textContent=i+1;r.querySelector('button').setAttribute('aria-label',`Удалить вопрос ${i+1}`);});dirty=true;status('Есть несохранённые изменения');$('#'+(container.id==='hypotheses'?'add-hyp':'add-question')).focus();};
@@ -206,10 +221,12 @@ function research() {
 }
 
 function renderPage() {
+ pageVersion++;
  questionResize?.disconnect();
- teamCleanup?.();teamCleanup=null;
+ teamCleanup?.();teamCleanup=null;canvasMount?.cleanup();canvasMount=null;
  document.body.dataset.teamPage=TEAM_ROUTES.includes(page)?page:'';
  if(TEAM_ROUTES.includes(page))teamCleanup=mountTeamWorkspace($('#content'),{page,setDirty:value=>{dirty=value;}});
+ else if(page==='canvas.html')canvasMount=mountCanvas($('#content'),{setDirty:value=>{dirty=value;},setSaving:value=>{saving=value;},status,login:()=>connection.user?navigate('create-project.html'):$('#account-button').click()});
  else if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
  fitFields();
  document.title=pageTitle()+' — ARCANUM';
@@ -219,7 +236,8 @@ function renderPage() {
  $('.project-switch strong').textContent=project.name;
  $('.project-switch small').textContent=project.demo?'Учебный пример':connection.projectId?'Сохранён в базе':'Черновик';
  document.querySelectorAll('.navigation a').forEach(a=>{if(a.getAttribute('href')===(page==='index.html'?'workspace.html':page))a.setAttribute('aria-current','page');else a.removeAttribute('aria-current');});
- $('.mentor-prompt p').textContent=page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?';
+ $('.mentor-prompt p').textContent=page==='canvas.html'?'Какие блоки Canvas подтверждены наблюдениями, а какие пока являются гипотезами?':page==='research-plan.html'?'Какой ответ респондента заставит вас отказаться от гипотезы?':'Вспомните последний случай, когда человек столкнулся с этой проблемой. Как он справился без вашего продукта?';
+ $('#canvas-context-note').hidden=!['canvas.html','research-plan.html'].includes(page);
  document.dispatchEvent(new Event('point:routechange'));
 }
 // INTEGRATION: workspace-navigation — persistent shell, History API, no document reload.
@@ -236,13 +254,13 @@ function navigate(file,{push=true}={}) {
 }
 renderPage();
 if(storageError)status(storageError,true);
-document.addEventListener('input',e=>{if(e.target.closest('main')&&!e.target.closest('.team-surface')){dirty=true;fitFields();status('Есть несохранённые изменения');}});
+document.addEventListener('input',e=>{if(e.target.closest('main')&&!e.target.closest('.team-surface')&&page!=='canvas.html'){dirty=true;fitFields();status('Есть несохранённые изменения');}});
 window.addEventListener('resize',fitFields);
 document.addEventListener('click',e=>{
  const a=e.target.closest('a[href]');
  if(!a||e.defaultPrevented||e.button!==0||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey||a.target||a.hasAttribute('download'))return;
  const url=new URL(a.href);const file=url.pathname.split('/').pop()||'index.html';
- if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html',...TEAM_ROUTES].includes(file))return;
+ if(url.origin!==location.origin||url.hash||!['index.html','workspace.html','create-project.html','describe-idea.html','research-plan.html','canvas.html',...TEAM_ROUTES].includes(file))return;
  e.preventDefault();if(file!==page)navigate(file);
 });
 window.addEventListener('popstate',e=>{

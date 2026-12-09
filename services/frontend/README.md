@@ -11,3 +11,6 @@ Liquid Glass с темами и постоянной оболочкой объе
 Технические проверки: `integration.smoke.playwright.js` (live API/база), `theme.smoke.playwright.js`, `motion.smoke.playwright.js`. `navigation.smoke.playwright.js` проверен на объединённой сборке: оболочка, Back/Forward и отмена ухода с черновиком. Старый `smoke.playwright.js` проверял синхронное sessionStorage-сохранение; его сценарий сохранения заменён интеграционным smoke. Chromium проверен; Safari/реальные телефоны — нет. Следующие экраны PDLC пока отсутствуют.
 
 Голосовой разговор в «Столе переговоров»: `meeting-voice.mjs → mountMeetingVoice`, вызов из `buildMeeting`. [Контракт, настройка и проверка](../backend/VOICE-INTEGRATION.md). Браузерный сценарий — `meeting-voice.smoke.playwright.js`, конфигурация искусственного микрофона — `meeting-voice.playwright.json`. Голос общий для проекта и не переключается вместе с личным текстовым каналом.
+
+
+Canvas (C04): `canvas.html`, четыре вручную заполняемых блока, связь с исследованием и общей доской. [Контракт, проверки и ограничения](CANVAS-INTEGRATION.md).

@@ -193,3 +193,18 @@ textarea::placeholder,input::placeholder{color:#73737b;opacity:1}
 .mentor-history p { padding-block:8px; border-bottom:1px solid var(--line); }
 @media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) #account-dialog { background:#202831; color:#f1f3f5; } }
 :root[data-theme="dark"] #account-dialog { background:#202831; color:#f1f3f5; }
+
+/* INTEGRATION: product-canvas — use the existing theme tokens, no separate theme. */
+.canvas-intro{margin-bottom:20px;line-height:1.6;overflow-wrap:anywhere}
+.canvas-intro p{margin-top:8px;font-size:14px}
+.canvas-progress{margin:24px 0 12px;flex-wrap:wrap}
+#canvas-load{font-size:13px;color:var(--muted);margin-bottom:12px}
+#canvas-fields{border:0;padding:0;margin:0;min-width:0}
+.canvas-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.canvas-block{min-width:0;padding:18px;display:flex;flex-direction:column;gap:10px}
+.canvas-block label{font-weight:600;font-size:15px;display:block}
+.canvas-block label .quiet{margin-right:6px}
+.canvas-block .field-help{font-size:12px;line-height:1.5;color:var(--muted);flex:1}
+.canvas-block textarea{width:100%;min-height:128px;max-height:360px;resize:vertical;box-sizing:border-box}
+#canvas-form .form-footer{margin-top:18px;flex-wrap:wrap}
+@media(max-width:1150px){.canvas-grid{grid-template-columns:minmax(0,1fr)}}
