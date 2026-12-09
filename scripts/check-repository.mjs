@@ -35,4 +35,4 @@ for (const file of files) {
 const environment = readFileSync(join(root, '.env.example'), 'utf8');
 assert.match(environment, /^LLM_API_KEY=$/m, 'Example API key must be empty');
 console.log(`Repository scaffold OK: ${required.length} entries, ${files.length} Markdown files.`);
-console.log('Application runtime and Docker services are not implemented or verified by this check.');
+console.log('These checks do not verify application runtime or Docker services.');
