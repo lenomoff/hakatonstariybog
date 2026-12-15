@@ -1,0 +1,10 @@
+async page=>{
+ const base='http://127.0.0.1:4222',assert=(v,m)=>{if(!v)throw Error(m);};
+ await page.goto(base);
+ await page.evaluate(async()=>{const name='webkit_layout_'+Date.now(),password='VoiceSynthetic!2026';await fetch('/api/storage/register',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:'QA WebKit layout',username:name,password})});const auth=await(await fetch('/api/storage/token',{method:'POST',body:new URLSearchParams({username:name,password})})).json();const project=await(await fetch('/api/storage/projects/',{method:'POST',headers:{Authorization:'Bearer '+auth.access_token,'Content-Type':'application/json'},body:JSON.stringify({title:'QA WebKit mobile layout'})})).json();localStorage.setItem('point.auth.v1',auth.access_token);localStorage.setItem('point.project.id.v1',String(project.id));});
+ await page.goto(base+'/meeting.html');await page.locator('#voice-join').waitFor();
+ const capabilities=await page.evaluate(()=>({secure:isSecureContext,media:!!navigator.mediaDevices?.getUserMedia,rtc:typeof RTCPeerConnection,audio:typeof AudioContext,worklet:typeof AudioWorkletNode}));
+ for(const width of [390,360])for(const theme of ['light','dark']){await page.setViewportSize({width,height:844});await page.evaluate(t=>document.documentElement.dataset.theme=t,theme);await page.locator('.voice-room').scrollIntoViewIfNeeded();assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No horizontal overflow');await page.screenshot({path:`output/playwright/meeting-voice/webkit-layout-${width}-${theme}.png`});}
+ if(!capabilities.media||capabilities.audio==='undefined'){await page.locator('#voice-join').tap();await page.locator('#voice-status').filter({hasText:'В этом браузере недоступны микрофон и звук'}).waitFor();}
+ const result={ok:true,engine:'WebKit Windows',layoutOnly:true,capabilities,checks:['360/390 both themes','touch join','honest unsupported media message']};await page.evaluate(r=>window.voiceWebkitLayoutResult=r,result);return result;
+}

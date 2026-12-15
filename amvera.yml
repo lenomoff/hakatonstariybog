@@ -1,0 +1,10 @@
+# INTEGRATION: amvera-deploy
+meta:
+  environment: docker
+  toolchain:
+    name: docker
+build:
+  dockerfile: Dockerfile
+run:
+  containerPort: 8080
+  persistenceMount: /data

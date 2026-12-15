@@ -17,7 +17,7 @@ assert.ok(Array.isArray(config.instructions), 'OpenCode instructions must be an 
 function markdownFiles(directory) {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = join(directory, entry.name);
-    if (['.git', 'archive', 'legacy-prototype', 'node_modules'].includes(entry.name)) return [];
+    if (['.git', 'archive', 'legacy-prototype', 'node_modules', '.venv', '.integration-sources', 'output', 'github-upload'].includes(entry.name)) return [];
     return entry.isDirectory() ? markdownFiles(path) : entry.name.endsWith('.md') ? [path] : [];
   });
 }
