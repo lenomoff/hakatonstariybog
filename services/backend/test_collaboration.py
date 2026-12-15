@@ -38,6 +38,20 @@ class CollaborationTests(unittest.TestCase):
         self.assertEqual(self.client.post(f'/projects/{p}/members',headers=self.headers['designer'],json={'username':'outsider','role':'teamlead'}).status_code,403)
         self.assertEqual(self.client.post(f'/projects/{p}/members',headers=self.headers['lead'],json={'username':'designer','role':'backend'}).status_code,200)
         self.assertEqual(next(m for m in self.state(p,'designer').json()['members'] if m['user_id']==self.ids['designer'])['role'],'backend')
+
+    def test_remove_member_revokes_access_and_preserves_work(self):
+        p=self.project();url=f'/projects/{p}/members/'
+        task=self.client.post(f'/projects/{p}/tasks',headers=self.headers['lead'],json={'title':'Keep work','assignee_id':self.ids['designer']}).json()
+        self.assertEqual(self.client.delete(url+str(self.ids['qa']),headers=self.headers['designer']).status_code,403)
+        self.assertEqual(self.client.delete(url+str(self.ids['lead']),headers=self.headers['lead']).status_code,403)
+        self.assertEqual(self.client.delete(url+str(self.ids['outsider']),headers=self.headers['lead']).status_code,404)
+        self.assertEqual(self.client.delete(url+str(self.ids['designer']),headers=self.headers['lead']).status_code,200)
+        self.assertEqual(self.state(p,'designer').status_code,403)
+        state=self.state(p).json()
+        self.assertNotIn(self.ids['designer'],[m['user_id'] for m in state['members']])
+        self.assertIn(task['id'],[t['id'] for t in state['tasks']])
+        self.assertEqual(self.client.post(f'/projects/{p}/members',headers=self.headers['lead'],json={'user_id':self.ids['designer']}).status_code,200)
+        self.assertEqual(self.state(p,'designer').status_code,200)
     def test_tasks_assignment_deadline_privacy_and_status(self):
         p=self.project();base=f'/projects/{p}/tasks';payload={'title':'Проверить вопросы','assignee_id':self.ids['designer'],'due_at':'2026-12-10T12:00:00+05:00'}
         r=self.client.post(base,headers=self.headers['lead'],json=payload);self.assertEqual(r.status_code,200,r.text);task=r.json()

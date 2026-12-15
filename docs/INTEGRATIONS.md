@@ -39,3 +39,7 @@
 Уточнение по отметкам браузера: `mentor-island` — стеклянные доступные меню (`mentor-choices.mjs`) и исправление планшетной сетки; `workspace-navigation` — стеклянное выделение этапов и компактная шапка. [Контракт и проверки](TEAMMATE-REVIEW-2026-12-09.md#замечания-из-браузера-меню-стеклянные-этапы-шапка). Локально.
 
 Итог 09.12: перечисленные локальные доработки `prompt-safety`, `product-canvas`, `pdlc-workflow`, `mentor-island`, `workspace-navigation` опубликованы: GitHub runtime `6908dba`, Amvera `3e24057`, 1/1 и /health 200. [Проверки релиза](AMVERA.md#путь-проекта-и-чёлка--опубликовано-09122026). Более ранние записи «локально/не опубликовано» выше описывают состояние до этого релиза.
+
+
+### story-atlas и motion-options · 15 декабря
+[Контракт и проверка](FINAL.md). Точки входа — mountWorkflow в pdlc-workflow.mjs и mountMotionSettings в screens.mjs. Коммит 0c58b98. Схема БД не меняется.
