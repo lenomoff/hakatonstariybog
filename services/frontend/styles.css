@@ -73,6 +73,9 @@ main:focus{outline:none}
 .journey li:last-child::before{display:none}
 .stage-number{width:30px;height:30px;display:grid;place-items:center;border:1px solid #c8c8c2;border-radius:50%;font-size:12px;font-variant-numeric:tabular-nums;background:var(--paper);color:var(--muted)}
 .journey li.current .stage-number{background:var(--accent);color:#fff;border-color:var(--accent)}
+.journey li.completed .stage-number{border-color:var(--accent);color:var(--accent);font-weight:700}
+.journey li.started:not(.current) .stage-number{border-color:var(--accent);background:var(--tint)}
+.journey li.completed::before{background:var(--accent)}
 .journey li strong{display:block;font-size:13px;margin-top:12px;font-weight:500}
 .journey li small{display:block;color:var(--muted);font-size:11px;margin-top:3px}
 .next-work{margin-top:42px}.next-work>h2{margin-bottom:12px}
@@ -193,3 +196,65 @@ textarea::placeholder,input::placeholder{color:#73737b;opacity:1}
 .mentor-history p { padding-block:8px; border-bottom:1px solid var(--line); }
 @media (prefers-color-scheme:dark) { :root:not([data-theme="light"]) #account-dialog { background:#202831; color:#f1f3f5; } }
 :root[data-theme="dark"] #account-dialog { background:#202831; color:#f1f3f5; }
+
+/* INTEGRATION: story-atlas */
+#workflow-editor, #workflow-form, #workflow-records, #workflow-form fieldset {min-width:0;max-width:100%}
+#workflow-form .section-title,.story-atlas header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px}
+.story-atlas,.workflow-record,.journey:has(#project-journey){
+ --bronze:#84560e; margin:22px 0;padding:clamp(16px,2vw,28px);
+ border:1px solid var(--line);border-radius:24px;background:var(--glass);
+ box-shadow:var(--glass-rim),0 12px 30px #102f4810;
+}
+html[data-theme=dark] :is(.story-atlas,.workflow-record,.journey){--bronze:#f4cd85}
+.story-atlas{background:radial-gradient(ellipse at 0 0,#e7bd6326,transparent 58%),var(--glass)}
+.story-atlas header b,.workflow-record legend{color:var(--bronze);font-weight:600;letter-spacing:.025em}
+.story-atlas output,.story-atlas p{font-size:13px;color:var(--muted)}
+.story-atlas p{margin:10px 0 0;max-width:72ch}
+.atlas-rail:not([hidden]){display:grid;grid-auto-flow:column;grid-auto-columns:minmax(min(224px,91%),1fr);gap:14px;overflow-x:auto;scroll-snap-type:x proximity;padding:18px 4px 12px;scrollbar-color:var(--accent) transparent;scrollbar-width:thin}
+.atlas-rail section{scroll-snap-align:start;min-width:0;overflow-wrap:anywhere}
+.atlas-rail h3{display:flex;gap:10px;align-items:center;font-size:16px;line-height:1.3}
+.atlas-rail h3:after{content:"";flex:1;background:linear-gradient(90deg,var(--line),var(--accent));height:1px}
+.atlas-rail h3 span{color:var(--accent);font:600 12px var(--font);font-variant-numeric:tabular-nums}
+.atlas-rail button{display:grid;text-align:left;width:100%;margin-top:12px;gap:8px;padding:16px;border:1px solid var(--line);border-radius:16px;background:color-mix(in srgb,var(--surface) 75%,transparent);transition:border-color .18s,background .18s}
+.atlas-rail button:is(:hover,:focus-visible){border-color:var(--accent);background:var(--surface);outline-offset:0}
+.atlas-rail button :is(strong,span){display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:3;overflow:hidden;overflow-wrap:anywhere}
+.atlas-rail button span{font-size:13px;color:var(--muted)}
+.atlas-rail small{color:var(--bronze);font-size:12px}
+#workflow-form .workflow-record{padding-top:12px}
+.workflow-record legend{padding:0 10px;font-size:13px}
+#workflow-form .workflow-record:focus-within{border-color:var(--accent)}
+.workflow-record [data-remove-record]{justify-self:start}
+#project-journey li.current .stage-number{color:var(--paper);background:var(--accent);box-shadow:0 0 0 5px color-mix(in srgb,var(--accent) 15%,transparent)}
+#project-journey li.completed .stage-number{color:var(--bronze);border-color:currentColor}
+#project-journey li.completed:before{background:linear-gradient(90deg,var(--bronze),var(--accent))}
+@media(max-width:600px){
+ #workflow-form .section-title .button{width:100%}
+ #workflow-form .workflow-record,.story-atlas,.journey:has(#project-journey){padding:14px;border-radius:18px}
+ #workflow-form :is(input,textarea){font-size:16px}
+ .atlas-rail:not([hidden]){grid-auto-columns:90%}
+}
+#content .project-stages{counter-reset:phase}
+#content .project-stages a{counter-increment:phase}
+#content .project-stages a:before{content:counter(phase,decimal-leading-zero);font-size:11px;opacity:.82;margin-right:8px;font-variant-numeric:tabular-nums}
+#content .project-stages a[aria-current]:before{color:var(--accent);opacity:1;font-weight:700}
+@media(min-width:901px){
+ #content .project-stages{display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+ #content .project-stages a{white-space:normal;line-height:1.25;padding:8px 10px;overflow-wrap:anywhere}
+}
+#content:has(.story-atlas) .page-heading p,#content:has(.story-atlas) #workflow-form .section-title h2{display:none}
+#content:has(.story-atlas) .page-heading{margin-bottom:6px}
+#content:has(.story-atlas) #workflow-load{color:var(--muted);font-size:13px}
+#content:has(.story-atlas) .story-atlas{margin-top:16px}
+@media(min-width:901px){
+ #content:has(.story-atlas) #workflow-form .section-title{justify-content:flex-end;margin-top:-44px}
+}
+
+html[data-static-blob] .liquid-scene .liquid-ribbon{animation-play-state:paused!important;will-change:auto}
+html[data-static-flow] .navigation .glass-selection{transition:none!important}
+#content .motion-options{max-width:740px;padding:20px;margin:16px 0 24px;border-radius:22px;background:var(--glass);box-shadow:var(--glass-rim)}
+#content .motion-options label{display:flex;align-items:center;justify-content:space-between;gap:12px;min-height:50px;cursor:pointer;border-bottom:1px solid var(--line);margin:0}
+#content .motion-options small{display:block;color:var(--muted);margin-top:12px}
+#content .motion-options input[role=switch]{appearance:none;flex:none;width:46px;min-height:26px;height:26px;border-radius:30px;background:var(--muted);padding:3px;margin:0;cursor:pointer;border:0}
+.motion-options input:before{content:"";display:block;width:20px;height:20px;border-radius:50%;background:white}
+#content .motion-options input:checked{background:#0873bf}
+.motion-options input:checked:before{transform:translateX(20px)}

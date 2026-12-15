@@ -12,6 +12,9 @@ export const brandMarkup = `<span class="arcanum-mark" aria-hidden="true"><span 
 // INTEGRATION: arcanum-motion
 export function mountArcanumMotion() {
   if(document.querySelector('.liquid-scene'))return;
+  for(const key of ['blob','flow']){
+    try{document.documentElement.toggleAttribute('data-static-'+key,localStorage.getItem('point.motion.'+key)==='off')}catch{}
+  }
   const scene=document.createElement('div');scene.className='liquid-scene';scene.setAttribute('aria-hidden','true');
   scene.innerHTML=`<div class="liquid-ribbon"><svg viewBox="0 0 650 850" fill="none"><defs><linearGradient id="liquid-material" x1="60" y1="80" x2="590" y2="780" gradientUnits="userSpaceOnUse"><stop stop-color="var(--fluid-light)"/><stop offset=".38" stop-color="var(--fluid-body)"/><stop offset=".7" stop-color="var(--fluid-shade)"/><stop offset="1" stop-color="var(--fluid-light)"/></linearGradient></defs><path d="M328 28C463-4 603 76 596 202C590 312 476 344 492 445C505 533 635 594 587 704C544 803 372 853 263 801C165 755 187 666 111 613C22 551 9 446 76 366C132 300 84 230 130 140C166 68 247 47 328 28Z" fill="url(#liquid-material)"/><path d="M326 47C452 17 577 92 575 197C572 306 452 346 474 448C493 539 607 599 568 695C529 786 378 830 270 784" stroke="var(--fluid-rim)" stroke-width="2"/><path d="M297 71C385 39 493 64 534 118" stroke="var(--fluid-rim)" stroke-width="8" stroke-linecap="round" opacity=".28"/></svg></div>`;
   document.body.prepend(scene);
@@ -64,7 +67,7 @@ function transitionTheme(apply, next) {
   const root=document.documentElement;const band=document.querySelector('.theme-liquid-band');
   entranceAnimations.forEach(a=>a.cancel());
   activeTransition?.skipTransition();sweepAnimation?.cancel();
-  if(reduced.matches || contrast.matches){delete root.dataset.themeTransition;band?.classList.remove('is-sweeping','is-mobile-sweep');apply();return;}
+  if(root.hasAttribute("data-static-flow") || reduced.matches || contrast.matches){delete root.dataset.themeTransition;band?.classList.remove('is-sweeping','is-mobile-sweep');apply();return;}
   const ltr=next==='dark';
   root.dataset.themeTransition=ltr?'ltr':'rtl';
   band.classList.add('is-sweeping');

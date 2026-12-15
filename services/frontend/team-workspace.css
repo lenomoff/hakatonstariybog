@@ -49,7 +49,7 @@ body[data-team-page]:not([data-team-page=""]) main{max-width:1640px;padding:32px
 .role-choice input[type=checkbox]{width:20px;height:20px;min-width:20px;min-height:20px;max-height:20px;margin:0;padding:0;accent-color:var(--accent)}
 .member-row{grid-template-columns:minmax(0,1fr) auto;align-items:start}
 .member-row>.role-picker{grid-column:1 / -1;grid-row:2}
-.member-row>.button{grid-column:2;grid-row:1}
+.member-row>.button[type="submit"]{grid-column:2;grid-row:3}.member-row>.button[data-member-remove]{grid-column:2;grid-row:4}.member-row>.button{max-width:100%;justify-self:start;white-space:normal;text-align:left}
 .role-catalog{margin-top:32px;padding-top:24px;border-top:1px solid var(--line)}
 .role-tags{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
 .role-tags .tag{white-space:normal;overflow-wrap:anywhere}

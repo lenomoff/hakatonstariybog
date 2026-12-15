@@ -18,7 +18,7 @@ function attachGlass() {
   selection.hidden=false;
   const navBox=nav.getBoundingClientRect();const current=selection.getBoundingClientRect();
   const next=[active.offsetLeft,active.offsetTop,active.offsetWidth,active.offsetHeight].join(',');
-  const shouldAnimate=previous && previous!==next && !reduceMotion.matches;
+  const shouldAnimate=previous && previous!==next && !reduceMotion.matches && !document.documentElement.hasAttribute("data-static-flow");
   flight?.cancel();selection.classList.remove('is-flowing');
   for(const [name,value] of Object.entries({x:active.offsetLeft,y:active.offsetTop,w:active.offsetWidth,h:active.offsetHeight}))selection.style.setProperty('--nav-'+name,value+'px');
   if(shouldAnimate){

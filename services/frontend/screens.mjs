@@ -195,9 +195,42 @@ function heading(name,desc,action='') { return `<header class="page-heading"><di
 function overview() {
  $('#content').innerHTML=heading(esc(project.name),'От идеи к проверенной проблеме. Шаг за шагом.',`<span class="tag">${project.demo?'Учебный пример':'Ваш проект'}</span>`)+`
  <section class="idea-sheet" aria-labelledby="idea-heading"><div class="section-title"><h2 id="idea-heading">Идея, которую проверяем</h2><a class="text-link" href="describe-idea.html">Уточнить ${icon('arrow')}</a></div><p class="idea-statement">${esc(project.idea)}</p><div class="sheet-foot"><span class="small-dot"></span>Гипотеза. Ещё не подтверждена исследованием.</div></section>
- <section class="journey"><div class="section-title"><h2>Путь проекта</h2><span class="quiet">Начинаем с исследования</span></div><ol><li class="current"><span class="stage-number">1</span><strong>Идея</strong><small>${count()} из 3 ответов записано</small></li><li><span class="stage-number">2</span><strong>Исследование</strong><small>Проверить предположения</small></li><li><span class="stage-number">3</span><strong>Планирование</strong><small>Выбрать главное</small></li><li><span class="stage-number">4</span><strong>Разработка</strong><small>Проверить решение</small></li></ol></section>
+ <section class="journey" aria-labelledby="journey-heading"><div class="section-title"><h2 id="journey-heading">Путь проекта</h2><span class="quiet" id="journey-caption">По сохранённым материалам проекта</span></div><ol id="project-journey" aria-live="polite"><li data-journey-stage="idea" class="current"><span class="stage-number">1</span><strong>Идея</strong><small>Загружаем данные…</small></li><li data-journey-stage="research"><span class="stage-number">2</span><strong>Исследование</strong><small>Загружаем данные…</small></li><li data-journey-stage="planning"><span class="stage-number">3</span><strong>Планирование</strong><small>Загружаем данные…</small></li><li data-journey-stage="development"><span class="stage-number">4</span><strong>Разработка</strong><small>Загружаем данные…</small></li></ol></section>
  <section class="next-work"><h2>Продолжить работу</h2><a class="task-row" href="describe-idea.html"><span class="task-icon">${icon('idea')}</span><div><h3>Разобраться с идеей</h3><p>Для кого продукт, какую проблему решает и что меняет.</p></div><span class="row-action">Продолжить ${icon('arrow')}</span></a><a class="task-row" href="research-plan.html"><span class="task-icon">${icon('research')}</span><div><h3>Спланировать исследование</h3><p>Гипотезы, собеседники и вопросы для интервью.</p></div><span class="row-action">Открыть ${icon('arrow')}</span></a></section>
  <div class="research-note">${icon('book')}<p>${project.demo?'На экране — пример проекта из макета. Гипотезы и вопросы демонстрационные, интервью не проводились.':'Хорошая гипотеза допускает опровержение. Запишите заранее, какой результат изменит ваше решение.'}</p></div>`;
+}
+
+
+// INTEGRATION: workspace-navigation — derive visible stage progress from saved project data.
+async function refreshJourney() {
+ const list=$('#project-journey');if(!list)return;
+ const caption=$('#journey-caption'),rows=[...list.querySelectorAll('[data-journey-stage]')];
+ if(project.demo){caption.textContent='Учебный пример · не учитываем в прогрессе';rows.forEach((row,i)=>{row.className=i===0?'current':'';row.querySelector('small').textContent=i===0?'Создайте проект, чтобы видеть прогресс':'Появится после сохранения материалов';});return;}
+ const id=connection.projectId,user=connection.user?.id;
+ if(!id||!user){caption.textContent='Войдите и выберите сохранённый проект';rows.forEach((row,i)=>{row.className=i===0?'current':'';row.querySelector('small').textContent=i===0?'Войдите, чтобы начать':'Сохранённые данные ещё не загружены';});return;}
+ const valid=()=>list.isConnected&&page==='workspace.html'&&connection.projectId===id&&connection.user?.id===user;
+ caption.textContent='Считаем сохранённые материалы команды…';
+ try{
+  const [workflow,canvas,state]=await Promise.all([storageRequest(`/projects/${id}/workflow`),storageRequest(`/projects/${id}/canvas`),storageRequest(`/projects/${id}/collaboration/state`)]);
+  if(!valid())return;
+  const records=key=>Array.isArray(workflow[key])?workflow[key]:[];
+  const interviews=records('interviews').filter(x=>String(x.evidence||'').trim()&&String(x.outcome||'').trim()).length;
+  const ideaCount=(project.answers||[]).filter(x=>String(x||'').trim()).length;
+  const hypotheses=(project.hypotheses||[]).filter(x=>String(x?.text||'').trim()).length;
+  const questions=(project.questions||[]).filter(x=>String(x||'').trim()).length;
+  const canvasCount=['problem','target_audience','idea','solution'].filter(k=>String(canvas[k]||'').trim()).length;
+  const goals=records('goals').length,stories=records('stories').length,sprints=records('sprints').length;
+  const tasks=(state.tasks||[]).filter(t=>t.scope!=='personal'),done=tasks.filter(t=>t.status==='done').length;
+  const active=tasks.filter(t=>t.status==='in_progress'||t.status==='review').length;
+  const stages=[
+   {complete:ideaCount===3,partial:ideaCount>0,summary:`Ответы: ${ideaCount} из 3`},
+   {complete:interviews>0,partial:hypotheses+questions+interviews>0,summary:`Гипотезы: ${hypotheses} · вопросы: ${questions} · выводы интервью: ${interviews}`},
+   {complete:canvasCount===4&&goals>0&&stories>0&&sprints>0,partial:canvasCount+goals+stories+sprints>0,summary:`Canvas: ${canvasCount}/4 · цели: ${goals} · истории: ${stories} · спринты: ${sprints}`},
+   {complete:tasks.length>0&&done===tasks.length,partial:tasks.length>0,summary:tasks.length?`Задачи: ${done} из ${tasks.length} завершено${active?` · ${active} в работе`:''}`:'Командные задачи пока не созданы'},
+  ];
+  const current=stages.findIndex(x=>!x.complete);caption.textContent='Статусы обновляются по сохранённым материалам и задачам';
+  rows.forEach((row,i)=>{row.classList.toggle('completed',stages[i].complete);row.classList.toggle('started',!stages[i].complete&&stages[i].partial);row.classList.toggle('current',i===current);if(i===current)row.setAttribute('aria-current','step');else row.removeAttribute('aria-current');row.querySelector('.stage-number').textContent=stages[i].complete?'✓':String(i+1);row.querySelector('small').textContent=stages[i].summary;});
+ }catch{if(!valid())return;caption.textContent='Не удалось обновить прогресс';rows.forEach((row,i)=>{row.className=i===0?'current':'';row.querySelector('small').textContent='Повторите загрузку страницы, чтобы получить актуальные данные';});}
 }
 
 function create() {
@@ -267,6 +300,8 @@ function renderPage() {
  else if(page==='mentor-chat.html'){$('#content').innerHTML=heading('Диалог с наставником','Обсуждайте материалы команды. Длинные ответы и история — целиком.','<a class="text-link" href="workspace.html">К проекту</a>');$('#content').append(island);island.classList.add('mentor-full');island.querySelector('details').open=true;}
  else if(page==='create-project.html')create();else if(page==='describe-idea.html')idea();else if(page==='research-plan.html')research();else overview();
  if(pathPages.includes(page))$('#content').insertAdjacentHTML('afterbegin',`<nav class="project-stages" aria-label="Этапы пути проекта">${projectStages.map(([url,label])=>`<a href="${url}" ${url===activeStage()?'aria-current="page"':''}>${label}</a>`).join('')}</nav>`);
+ if(page==='settings.html')mountMotionSettings();
+ if(page==='workspace.html')refreshJourney();
  const stageNav=$('.project-stages'),currentStage=stageNav?.querySelector('[aria-current]');if(currentStage)stageNav.scrollLeft=Math.max(0,currentStage.offsetLeft-stageNav.offsetLeft-(stageNav.clientWidth-currentStage.offsetWidth)/2);
  fitFields();
  document.title=pageTitle()+' — ARCANUM';
@@ -376,3 +411,21 @@ try {
  if(projects.length)await selectProject(preferredProject(projects).id);
 }catch(error){status(error.message,true);}finally{$('#content').inert=false;}
 try {const health=await fetch('/health',{signal:AbortSignal.timeout(3000)}).then(r=>r.json());$('.connection-label').textContent=health.mentor==='mock'?'Учебный мок · не DeepSeek':health.mentor==='live'?'DeepSeek · готов к запросу':'Наставник · нужен ключ API';}catch{$('.connection-label').textContent='Сервер наставника недоступен';}
+
+// INTEGRATION: motion-options — preferences belong to this browser.
+function mountMotionSettings(){
+ const box=document.createElement('section');
+ box.className='motion-options';
+ box.innerHTML='<h2>Анимации</h2><label>Анимация кляксы<input type="checkbox" role="switch" data-option="blob"></label><label>Переливание меню и темы<input type="checkbox" role="switch" data-option="flow"></label><small>Настройки сохраняются в этом браузере. Системное ограничение движения имеет приоритет.</small>';
+ for(const input of box.querySelectorAll('input')){
+  const key=input.dataset.option;
+  input.checked=!document.documentElement.hasAttribute('data-static-'+key);
+  input.onchange=()=>{
+   document.documentElement.toggleAttribute('data-static-'+key,!input.checked);
+   try{localStorage.setItem('point.motion.'+key,input.checked?'on':'off')}
+   catch{box.querySelector('small').textContent='Хранилище недоступно. Выбор действует до обновления страницы.'}
+  };
+ }
+ const title=$('#content .page-heading');
+ if(title)title.after(box);else $('#content').prepend(box);
+}
