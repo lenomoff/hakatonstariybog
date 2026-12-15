@@ -1,0 +1,36 @@
+name: ARCANUM checks
+on:
+  push:
+    branches: [main, deploy/amvera]
+  pull_request:
+    branches: [main, deploy/amvera]
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Install backend
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r services/backend/requirements.txt
+      - name: Node tests
+        run: node --test services/frontend/*.test.mjs services/backend/*.test.mjs
+      - name: Python tests with isolated databases
+        working-directory: services/backend
+        run: |
+          for test in test_*.py; do
+            ../../.venv/bin/python -m unittest "$test" || exit 1
+          done
+      - name: Restart and persistence
+        run: node scripts/test-production.mjs
